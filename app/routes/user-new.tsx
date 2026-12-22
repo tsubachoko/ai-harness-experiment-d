@@ -7,13 +7,13 @@ import type { Route } from "./+types/user-new";
 
 export const meta: Route.MetaFunction = () => [{ title: "ユーザーの新規作成 | JSON 管理 CMS" }];
 
-export async function loader({ request }: Route.LoaderArgs) {
-  return load(request, (cms, token) => cms.auth.assertCan(token, "user.create"));
+export async function loader({ request, url }: Route.LoaderArgs) {
+  return load({ request, url }, (cms, token) => cms.auth.assertCan(token, "user.create"));
 }
 
-export async function action({ request }: Route.ActionArgs) {
+export async function action({ request, url }: Route.ActionArgs) {
   const input = readUserInput(await readForm(request));
-  return submit(request, submittedUser(input), async (cms, token) => {
+  return submit({ request, url }, submittedUser(input), async (cms, token) => {
     const user = await cms.users.create(token, input);
     return redirectWithMessage("/users", `ユーザー「${user.username}」を作成しました`);
   });

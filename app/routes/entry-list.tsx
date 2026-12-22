@@ -12,10 +12,10 @@ import type { Route } from "./+types/entry-list";
 
 export const meta: Route.MetaFunction = () => [{ title: "エントリ一覧 | JSON 管理 CMS" }];
 
-export async function loader({ request }: Route.LoaderArgs) {
-  const params = new URL(request.url).searchParams;
+export async function loader({ request, url }: Route.LoaderArgs) {
+  const params = url.searchParams;
   const filter = { query: params.get("q") ?? "", status: parsePublishFilter(params.get("status")) };
-  const result = await load(request, (cms, token) => cms.entries.list(token, filter));
+  const result = await load({ request, url }, (cms, token) => cms.entries.list(token, filter));
   return withFlash(request, { ...result, filter });
 }
 

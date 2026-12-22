@@ -10,14 +10,14 @@ import type { Route } from "./+types/history-list";
 
 export const meta: Route.MetaFunction = () => [{ title: "変更履歴 | JSON 管理 CMS" }];
 
-export async function loader({ request }: Route.LoaderArgs) {
-  const params = new URL(request.url).searchParams;
+export async function loader({ request, url }: Route.LoaderArgs) {
+  const params = url.searchParams;
   const filter = {
     targetType: TARGET_TYPES.find((type) => type === params.get("type")),
     label: params.get("target") ?? "",
     actor: params.get("actor") ?? "",
   };
-  const result = await load(request, (cms, token) =>
+  const result = await load({ request, url }, (cms, token) =>
     cms.history.search(token, { ...filter, page: pageNumber(params) }),
   );
   return { ...result, filter };

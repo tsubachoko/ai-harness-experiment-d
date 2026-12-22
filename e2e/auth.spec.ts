@@ -90,3 +90,56 @@ test("ログイン後の移動先に外部の URL を指定できない", async 
   await login(page, "viewer", passwordOf("viewer"));
   await expect(page).toHaveURL(`${app.url}/entries`);
 });
+
+test("F-AUTH-1 画面の移動中に未ログインになっても、ログイン後に開こうとした画面へ進む", async ({
+  openAs,
+}) => {
+  const page = await openAs("viewer");
+  await page.context().clearCookies();
+  await page.getByTestId("nav-history").click();
+  await expect(page.getByTestId("login-submit")).toBeVisible();
+  await login(page, "viewer", passwordOf("viewer"));
+  await expect(page).toHaveURL(/\/history$/);
+  await expect(page.getByTestId("history-list")).toBeVisible();
+});
+
+test("ログアウト後に読み込み直してから戻っても、エラーにならずログイン画面になる", async ({ openAs }) => {
+  const page = await openAs("editor");
+  await createEntry(page, "secret");
+  for (let i = 0; i < 5; i++) {
+    await page.getByTestId("nav-entries").click();
+    await page.getByTestId("entry-row").click();
+    await expect(page.getByTestId("entry-save")).toBeVisible();
+    await page.getByTestId("logout").click();
+    await expect(page.getByTestId("login-submit")).toBeVisible();
+    await page.reload();
+    await page.goBack();
+    await expect(page.getByTestId("login-submit")).toBeVisible();
+    await expect(page.getByTestId("entry-body")).toHaveCount(0);
+    await page.goto("/login");
+    await login(page, "editor", passwordOf("editor"));
+    await expect(page.getByTestId("entry-list")).toBeVisible();
+  }
+});
+
+test("ログインの送信中に読み込み直しても、中断された通信をエラーとして記録しない", async ({ page }) => {
+  await page.goto("/login");
+  await expect(page.getByTestId("login-submit")).toBeEnabled();
+  const submitted = Promise.withResolvers<void>();
+  const reloading = Promise.withResolvers<void>();
+  await page.route("**/login.data*", async (route) => {
+    submitted.resolve();
+    await reloading.promise;
+    await route.abort("aborted");
+  });
+  await login(page, "viewer", passwordOf("viewer"));
+  await submitted.promise;
+  await page.route("**/login", async (route) => {
+    reloading.resolve();
+    // 元の画面が残っている間に、通信の失敗が画面へ届くようにする
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.continue();
+  });
+  await page.reload();
+  await expect(page.getByTestId("login-submit")).toBeVisible();
+});

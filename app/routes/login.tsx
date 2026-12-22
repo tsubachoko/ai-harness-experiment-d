@@ -12,22 +12,22 @@ import type { Route } from "./+types/login";
 
 export const meta: Route.MetaFunction = () => [{ title: "ログイン | JSON 管理 CMS" }];
 
-const nextPath = (request: Request) => safeNextPath(new URL(request.url).searchParams.get("next"));
+const nextPath = (url: URL) => safeNextPath(url.searchParams.get("next"));
 
-export async function loader({ request }: Route.LoaderArgs) {
+export async function loader({ request, url }: Route.LoaderArgs) {
   const user = (await getCms()).auth.currentUser(await readSessionToken(request));
-  if (user) throw redirect(nextPath(request));
-  const expired = new URL(request.url).searchParams.get("reason") === "session";
+  if (user) throw redirect(nextPath(url));
+  const expired = url.searchParams.get("reason") === "session";
   const message = "ログインが必要です。ログアウトしたか、ユーザーが無効化された可能性があります";
   return withFlash(request, { errors: expired ? [{ message }] : [] });
 }
 
-export async function action({ request }: Route.ActionArgs) {
+export async function action({ request, url }: Route.ActionArgs) {
   const form = await readForm(request);
   const username = textField(form, "username");
   try {
     const token = await (await getCms()).auth.login(username, textField(form, "password"));
-    return redirect(nextPath(request), { headers: { "Set-Cookie": await sessionHeader(token) } });
+    return redirect(nextPath(url), { headers: { "Set-Cookie": await sessionHeader(token) } });
   } catch (error) {
     if (!(error instanceof AppError)) throw error;
     return failure(error, { username }, 401);

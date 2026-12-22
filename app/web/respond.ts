@@ -22,10 +22,12 @@ export function failure<V>(error: AppError, values: V, status = STATUS[error.kin
   return data<Failure<V>>({ errors: error.errors, values }, { status });
 }
 
+/** loader / action の引数。url は、request.url から React Router の内部表現（.data など）を除いたもの。 */
+export type RouteArgs = { request: Request; url: URL };
+
 /** ログイン画面へ誘導する。セッションが失効していた場合や操作の途中だった場合は理由を示す。 */
-async function toLogin(request: Request, token: SessionToken): Promise<Response> {
-  const { pathname, search } = new URL(request.url);
-  const params = new URLSearchParams({ next: pathname + search });
+async function toLogin({ request, url }: RouteArgs, token: SessionToken): Promise<Response> {
+  const params = new URLSearchParams({ next: url.pathname + url.search });
   if (token || request.method !== "GET") params.set("reason", "session");
   return redirect(`/login?${params}`, { headers: { "Set-Cookie": await clearSessionHeader() } });
 }
@@ -33,25 +35,25 @@ async function toLogin(request: Request, token: SessionToken): Promise<Response>
 type Work<T> = (cms: Cms, token: SessionToken) => T | Promise<T>;
 
 /** loader 用。想定内のエラーはエラー画面として表示する。 */
-export async function load<T>(request: Request, work: Work<T>): Promise<T> {
-  const token = await readSessionToken(request);
+export async function load<T>(args: RouteArgs, work: Work<T>): Promise<T> {
+  const token = await readSessionToken(args.request);
   try {
     return await work(await getCms(), token);
   } catch (error) {
     if (!(error instanceof AppError)) throw error;
-    if (error.kind === "unauthenticated") throw await toLogin(request, token);
+    if (error.kind === "unauthenticated") throw await toLogin(args, token);
     throw data({ errors: error.errors }, { status: STATUS[error.kind] });
   }
 }
 
 /** action 用。想定内のエラーは、同じ画面に理由を表示できるよう戻り値にする。 */
-export async function submit<T, V>(request: Request, values: V, work: Work<T>) {
-  const token = await readSessionToken(request);
+export async function submit<T, V>(args: RouteArgs, values: V, work: Work<T>) {
+  const token = await readSessionToken(args.request);
   try {
     return await work(await getCms(), token);
   } catch (error) {
     if (!(error instanceof AppError)) throw error;
-    if (error.kind === "unauthenticated") throw await toLogin(request, token);
+    if (error.kind === "unauthenticated") throw await toLogin(args, token);
     return failure(error, values);
   }
 }

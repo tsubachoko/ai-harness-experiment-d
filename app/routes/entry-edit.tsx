@@ -16,8 +16,8 @@ export const meta: Route.MetaFunction = ({ loaderData }) => [
   { title: `${loaderData?.entry.name ?? "エントリ"} | JSON 管理 CMS` },
 ];
 
-export async function loader({ request, params }: Route.LoaderArgs) {
-  const entry = await load(request, (cms, token) => cms.entries.get(token, params.id));
+export async function loader({ request, url, params }: Route.LoaderArgs) {
+  const entry = await load({ request, url }, (cms, token) => cms.entries.get(token, params.id));
   return withFlash(request, { entry });
 }
 
@@ -28,17 +28,17 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 export const shouldRevalidate: ShouldRevalidateFunction = ({ actionStatus, defaultShouldRevalidate }) =>
   actionStatus !== undefined && actionStatus >= 400 ? false : defaultShouldRevalidate;
 
-export async function action({ request, params }: Route.ActionArgs) {
+export async function action({ request, url, params }: Route.ActionArgs) {
   const form = await readForm(request);
   if (textField(form, "intent") === "delete") {
-    return submit(request, null, (cms, token) => {
+    return submit({ request, url }, null, (cms, token) => {
       const entry = cms.entries.remove(token, params.id);
       return redirectWithMessage("/entries", `「${entry.name}」を削除しました`);
     });
   }
   const input = readEntryInput(form);
   const values = { ...submittedEntry(input), version: textField(form, "version") };
-  return submit(request, values, (cms, token) => {
+  return submit({ request, url }, values, (cms, token) => {
     const entry = cms.entries.update(token, params.id, input, loadedVersion(form));
     return redirectWithMessage(`/entries/${entry.id}`, `バージョン ${entry.version} として保存しました`);
   });

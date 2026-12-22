@@ -4,8 +4,8 @@ import { AppError } from "../domain/errors.ts";
 import { load } from "../web/respond.ts";
 import type { Route } from "./+types/app-layout";
 
-export async function loader({ request }: Route.LoaderArgs) {
-  return load(request, (cms, token) => {
+export async function loader({ request, url }: Route.LoaderArgs) {
+  return load({ request, url }, (cms, token) => {
     const user = cms.auth.currentUser(token);
     if (!user) throw new AppError("unauthenticated", "ログインが必要です");
     return { username: user.username, role: user.role };

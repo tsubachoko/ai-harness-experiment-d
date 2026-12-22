@@ -23,5 +23,11 @@
         "noDescendingSpecificity": "off"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["app/routes/**", "app/web/**"],
+      "plugins": ["./lint/no-raw-request-url.grit"]
+    }
+  ]
 }

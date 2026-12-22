@@ -8,13 +8,13 @@ import type { Route } from "./+types/entry-new";
 
 export const meta: Route.MetaFunction = () => [{ title: "エントリの新規作成 | JSON 管理 CMS" }];
 
-export async function loader({ request }: Route.LoaderArgs) {
-  return load(request, (cms, token) => cms.auth.assertCan(token, "entry.create"));
+export async function loader({ request, url }: Route.LoaderArgs) {
+  return load({ request, url }, (cms, token) => cms.auth.assertCan(token, "entry.create"));
 }
 
-export async function action({ request }: Route.ActionArgs) {
+export async function action({ request, url }: Route.ActionArgs) {
   const input = readEntryInput(await readForm(request));
-  return submit(request, submittedEntry(input), (cms, token) => {
+  return submit({ request, url }, submittedEntry(input), (cms, token) => {
     const entry = cms.entries.create(token, input);
     return redirectWithMessage(`/entries/${entry.id}`, `「${entry.name}」を作成しました`);
   });

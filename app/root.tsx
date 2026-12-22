@@ -1,5 +1,13 @@
 import type { ReactNode } from "react";
-import { Links, Meta, Outlet, Scripts, ScrollRestoration, useRouteLoaderData } from "react-router";
+import {
+  Links,
+  Meta,
+  Outlet,
+  Scripts,
+  ScrollRestoration,
+  useLocation,
+  useRouteLoaderData,
+} from "react-router";
 import type { Route } from "./+types/root";
 import { readMonitoringConfig } from "./monitoring/config.ts";
 import { ErrorView } from "./ui/error-view.tsx";
@@ -15,8 +23,10 @@ export const shouldRevalidate = () => false;
 
 export function Layout({ children }: { children: ReactNode }) {
   const monitoring = useRouteLoaderData<typeof loader>("root")?.monitoring;
+  // data-path は、スクリプトが動き始める前に URL が変わったことの検出に使う（app/entry.client.tsx）
+  const { pathname } = useLocation();
   return (
-    <html lang="ja">
+    <html lang="ja" data-path={pathname}>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />

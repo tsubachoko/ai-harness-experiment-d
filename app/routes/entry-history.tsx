@@ -10,9 +10,9 @@ export const meta: Route.MetaFunction = ({ loaderData }) => [
   { title: `${loaderData?.slug ?? "エントリ"} の変更履歴 | JSON 管理 CMS` },
 ];
 
-export async function loader({ request, params }: Route.LoaderArgs) {
-  const page = pageNumber(new URL(request.url).searchParams);
-  return load(request, (cms, token) => cms.history.ofEntry(token, params.id, page));
+export async function loader({ request, url, params }: Route.LoaderArgs) {
+  const page = pageNumber(url.searchParams);
+  return load({ request, url }, (cms, token) => cms.history.ofEntry(token, params.id, page));
 }
 
 export default function EntryHistory({ loaderData, params }: Route.ComponentProps) {

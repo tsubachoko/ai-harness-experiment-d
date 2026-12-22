@@ -10,13 +10,13 @@ export const meta: Route.MetaFunction = ({ params }) => [
   { title: `ユーザー ${params.username} | JSON 管理 CMS` },
 ];
 
-export async function loader({ request, params }: Route.LoaderArgs) {
-  return { user: await load(request, (cms, token) => cms.users.get(token, params.username)) };
+export async function loader({ request, url, params }: Route.LoaderArgs) {
+  return { user: await load({ request, url }, (cms, token) => cms.users.get(token, params.username)) };
 }
 
-export async function action({ request, params }: Route.ActionArgs) {
+export async function action({ request, url, params }: Route.ActionArgs) {
   const input = readUserInput(await readForm(request));
-  return submit(request, submittedUser(input), async (cms, token) => {
+  return submit({ request, url }, submittedUser(input), async (cms, token) => {
     const user = await cms.users.update(token, params.username, input);
     return redirectWithMessage("/users", `ユーザー「${user.username}」を保存しました`);
   });

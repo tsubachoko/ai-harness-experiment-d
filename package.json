@@ -44,6 +44,8 @@
     "build": "react-router build",
     "dev": "NODE_OPTIONS=--disable-warning=ExperimentalWarning react-router dev --port 3000",
     "start": "node --disable-warning=ExperimentalWarning server/index.ts",
-    "test:e2e": "react-router build --logLevel warn && NODE_OPTIONS=--disable-warning=ExperimentalWarning node scripts/with-error-sink.ts playwright test"
+    "test:e2e": "react-router build --logLevel warn && NODE_OPTIONS=--disable-warning=ExperimentalWarning node scripts/with-error-sink.ts playwright test",
+    "test:explore": "react-router build --logLevel warn && NODE_OPTIONS=--disable-warning=ExperimentalWarning node scripts/with-error-sink.ts node scripts/explore.ts",
+    "verify:all": "npm run check && npm run verify:spec && npm run test:e2e && npm run test:explore"
   }
 }

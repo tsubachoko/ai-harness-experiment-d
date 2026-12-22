@@ -13,13 +13,13 @@ export const meta: Route.MetaFunction = () => [{ title: "変更履歴の詳細 |
 
 const toId = (text: string) => (/^\d{1,15}$/.test(text) ? Number(text) : 0);
 
-export async function loader({ request, params }: Route.LoaderArgs) {
-  return load(request, (cms, token) => ({ record: cms.history.get(token, toId(params.recordId)) }));
+export async function loader({ request, url, params }: Route.LoaderArgs) {
+  return load({ request, url }, (cms, token) => ({ record: cms.history.get(token, toId(params.recordId)) }));
 }
 
 /** この履歴の時点への復元 */
-export async function action({ request, params }: Route.ActionArgs) {
-  return submit(request, null, (cms, token) => {
+export async function action({ request, url, params }: Route.ActionArgs) {
+  return submit({ request, url }, null, (cms, token) => {
     const entry = cms.entries.restore(token, toId(params.recordId));
     return redirectWithMessage(
       `/entries/${entry.id}`,

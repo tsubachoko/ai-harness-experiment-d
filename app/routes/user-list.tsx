@@ -6,8 +6,8 @@ import type { Route } from "./+types/user-list";
 
 export const meta: Route.MetaFunction = () => [{ title: "ユーザー管理 | JSON 管理 CMS" }];
 
-export async function loader({ request }: Route.LoaderArgs) {
-  const users = await load(request, (cms, token) => cms.users.list(token));
+export async function loader({ request, url }: Route.LoaderArgs) {
+  const users = await load({ request, url }, (cms, token) => cms.users.list(token));
   return withFlash(request, { users });
 }
 
