@@ -5,3 +5,11 @@ build/
 .react-router/
 *.log
 .claude/stop-guard.count
+coverage/
+test-results/
+playwright-report/
+bombadil/*
+!bombadil/*.ts
+.tmp/
+*.itf.json
+errors.jsonl
