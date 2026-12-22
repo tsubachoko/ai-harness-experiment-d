@@ -2,7 +2,7 @@
 export type FieldError = { field?: string; message: string };
 
 export type AppErrorKind =
-  "invalid" | "conflict" | "rejected" | "not_found" | "forbidden" | "unauthenticated" | "too_large";
+  "invalid" | "conflict" | "rejected" | "not_found" | "forbidden" | "unauthenticated";
 
 /** 利用者に理由を示して拒否する、想定内のエラー。 */
 export class AppError extends Error {

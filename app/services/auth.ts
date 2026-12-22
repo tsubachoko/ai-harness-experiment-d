@@ -1,3 +1,4 @@
+import type { Operation } from "../domain/authorization.ts";
 import { AppError } from "../domain/errors.ts";
 import type { ServiceContext, SessionToken } from "./context.ts";
 import { verifyPassword } from "./password.ts";
@@ -5,7 +6,7 @@ import { hashToken, newToken } from "./token.ts";
 
 export const SESSION_LIFETIME_SECONDS = 7 * 24 * 60 * 60;
 
-export function authService({ store, findSessionUser }: ServiceContext) {
+export function authService({ store, findSessionUser, authorize }: ServiceContext) {
   return {
     /** 成功するとセッショントークンを返す。 */
     async login(username: string, password: string): Promise<string> {
@@ -31,5 +32,9 @@ export function authService({ store, findSessionUser }: ServiceContext) {
       if (token) store.sessions.remove(hashToken(token));
     },
     currentUser: findSessionUser,
+    /** 操作の画面を開けるかだけを確かめる。操作そのものは、実行時に改めて確認する。 */
+    assertCan(token: SessionToken, operation: Operation): null {
+      return authorize(token, operation, () => null);
+    },
   };
 }

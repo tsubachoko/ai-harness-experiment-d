@@ -39,9 +39,11 @@
     "typecheck": "react-router typegen && tsc --noEmit",
     "lint": "biome check .",
     "arch": "depcruise app --config .dependency-cruiser.cjs",
-    "test": "vitest run",
+    "test": "NODE_OPTIONS=--disable-warning=ExperimentalWarning vitest run",
     "verify:spec": "node scripts/verify-spec.ts",
     "build": "react-router build",
-    "dev": "react-router dev --port 3000"
+    "dev": "NODE_OPTIONS=--disable-warning=ExperimentalWarning react-router dev --port 3000",
+    "start": "node --disable-warning=ExperimentalWarning server/index.ts",
+    "test:e2e": "react-router build --logLevel warn && NODE_OPTIONS=--disable-warning=ExperimentalWarning node scripts/with-error-sink.ts playwright test"
   }
 }

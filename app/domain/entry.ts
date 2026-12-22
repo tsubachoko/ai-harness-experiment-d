@@ -77,7 +77,7 @@ function checkBody(body: string): string | null {
   if (body.trim() === "") return "本文（JSON）を入力してください";
   if (new TextEncoder().encode(body).length > LIMITS.bodyMaxBytes) return "本文は 1 MB 以下にしてください";
   const syntaxError = findJsonSyntaxError(body);
-  if (syntaxError) return `本文の${syntaxError}`;
+  if (syntaxError) return `本文の ${syntaxError}`;
   if (prettyJsonLength(body) > LIMITS.prettyBodyMaxLength) {
     return "本文のネストが深すぎるため、整形後の大きさが上限を超えます";
   }

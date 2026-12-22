@@ -50,7 +50,19 @@ describe("構文検査", () => {
       expect(findJsonSyntaxError(text)).toContain("構文が正しくありません");
     },
   );
-  it("誤りの位置を行と列で示す", () => {
-    expect(findJsonSyntaxError('{\n  "a": 1\n  "b": 2\n}')).toContain("3 行 3 列");
+  it.each([
+    ['{\n  "a": 1\n  "b": 2\n}', "3 行 3 列"],
+    ['{\n  "a": }', "2 行 8 列"],
+    ["[1,]", "1 行 4 列"],
+    ["{,}", "1 行 2 列"],
+    ["[1}", "1 行 3 列"],
+    ["[tru]", "1 行 2 列"],
+    ["1 2", "1 行 3 列"],
+    ['{"a"', "1 行 5 列"],
+    ["[1,\n", "2 行 1 列"],
+    ['["a\\x"]', "1 行 5 列"],
+    ["// c\n1", "1 行 1 列"],
+  ])("%j の誤りの位置は %s", (text, position) => {
+    expect(findJsonSyntaxError(text)).toContain(position);
   });
 });
