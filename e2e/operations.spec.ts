@@ -1,8 +1,8 @@
-import { replay } from "../app/domain/entry-changes.ts";
 import { openStore } from "../app/storage/store.ts";
-import { createEntry, openEntry, row } from "./support/actions.ts";
+import { createEntry, fillEntry, row } from "./support/actions.ts";
 import { createDataDir, removeDataDir, startApp } from "./support/app.ts";
 import { expect, passwordOf, test } from "./support/fixtures.ts";
+import { findInvariantViolations } from "./support/invariants.ts";
 
 test("N-1 書き込み中に kill しても、完了した操作は残り、不完全なデータは残らない", async ({ playwright }) => {
   const dataDir = createDataDir();
@@ -44,11 +44,9 @@ test("N-1 書き込み中に kill しても、完了した操作は残り、不�
     const entry = entries.find((e) => e.slug === slug);
     expect(entry?.version, slug).toBeGreaterThanOrEqual(version);
   }
-  for (const { id } of entries) {
-    expect(replay(store.history.entryRecords(id))?.entry).toEqual(store.entries.find(id));
-  }
   expect(store.users.list()).toHaveLength(3);
   store.close();
+  expect(findInvariantViolations(dataDir)).toEqual([]);
   removeDataDir(dataDir);
 });
 
@@ -102,11 +100,12 @@ test.describe("大量のデータ", () => {
       await page.getByRole("button", { name: "絞り込む" }).click();
       await expect(page.getByTestId("history-row")).toHaveCount(10);
     });
+    await createEntry(page, "after-seed");
+    await fillEntry(page, { name: "変更後" });
     await measure("保存", async () => {
-      await page.goto("/entries/new");
-      await createEntry(page, "after-seed");
+      await page.getByTestId("entry-save").click();
+      await expect(page.getByTestId("message-success")).toContainText("バージョン 2");
     });
-    await openEntry(page, "after-seed");
     await page.getByTestId("nav-history").click();
     await page.getByRole("link", { name: "古い履歴" }).click();
     await expect(page.getByText("2 / 51 ページ")).toBeVisible();

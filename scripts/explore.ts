@@ -12,6 +12,7 @@ import { homedir } from "node:os";
 import { promisify } from "node:util";
 import { ROLES, type Role } from "../app/domain/authorization.ts";
 import { createDataDir, removeDataDir, startApp } from "../e2e/support/app.ts";
+import { findInvariantViolations } from "../e2e/support/invariants.ts";
 import { seedData } from "../e2e/support/seed.ts";
 
 const run = promisify(execFile);
@@ -85,6 +86,8 @@ async function explore(role: Role): Promise<boolean> {
     failure = `${stdout}${stderr}`.slice(-6000) || String(error);
   }
   await app.stop();
+  const violations = findInvariantViolations(dataDir);
+  if (violations.length > 0) failure += `\n保存されたデータの不変条件の違反:\n${violations.join("\n")}`;
   removeDataDir(dataDir);
   if (app.stderr()) failure += `\nサーバーのエラー:\n${app.stderr()}`;
   const { states, clicks, received, screens } = await summarize(file);

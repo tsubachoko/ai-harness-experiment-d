@@ -1,6 +1,7 @@
 import { type BrowserContext, test as base, expect, type Page } from "@playwright/test";
 import type { Role } from "../../app/domain/authorization.ts";
 import { createDataDir, type RunningApp, removeDataDir, startApp } from "./app.ts";
+import { findInvariantViolations } from "./invariants.ts";
 import { type SeedSize, seedData } from "./seed.ts";
 
 export { expect };
@@ -36,7 +37,7 @@ export const test = base.extend<Fixtures>({
   problems: async ({}, use) => {
     const problems: string[] = [];
     await use(problems);
-    expect(problems, "ブラウザとサーバーのエラー").toEqual([]);
+    expect(problems, "ブラウザとサーバーのエラー、データの不変条件の違反").toEqual([]);
   },
 
   app: async ({ seed, problems }, use) => {
@@ -46,6 +47,7 @@ export const test = base.extend<Fixtures>({
     await use(app);
     await app.stop();
     if (app.stderr()) problems.push(`server: ${app.stderr()}`);
+    problems.push(...findInvariantViolations(dataDir));
     removeDataDir(dataDir);
   },
 

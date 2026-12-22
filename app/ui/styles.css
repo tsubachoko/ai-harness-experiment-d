@@ -65,6 +65,7 @@ header nav a {
   border-radius: 6px;
   color: #fff;
   text-decoration: none;
+  white-space: nowrap;
 }
 header nav a:hover,
 header nav a.active {
@@ -276,6 +277,10 @@ fieldset select {
   gap: 0.2rem;
   font-size: 0.9rem;
 }
+.filter input,
+.filter select {
+  height: 2.5rem;
+}
 .filter a {
   padding: 0.45rem 0;
 }
@@ -313,7 +318,8 @@ td time,
 .badge {
   white-space: nowrap;
 }
-td.code {
+td.code,
+.clickable-rows td:first-child {
   min-width: 9rem;
 }
 /* 行のどこを押しても、行の中のリンクを開く */
