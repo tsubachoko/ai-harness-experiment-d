@@ -27,6 +27,12 @@ export type ServiceContext = {
   authorize: <T>(token: SessionToken, operation: Operation, action: (actor: User) => T) => T;
 };
 
+/** ロールが操作を許すかを確かめる。 */
+export function assertCan(user: User, operation: Operation): void {
+  if (can(user.role, operation)) return;
+  throw new AppError("forbidden", `この操作を行う権限がありません（現在のロール: ${user.role}）`);
+}
+
 export function createContext(store: Store, clock = monotonicClock()): ServiceContext {
   const findSessionUser = (token: SessionToken) => {
     const username = token && store.sessions.findUsername(hashToken(token), new Date().toISOString());
@@ -41,9 +47,7 @@ export function createContext(store: Store, clock = monotonicClock()): ServiceCo
       store.transaction(() => {
         const actor = findSessionUser(token);
         if (!actor) throw new AppError("unauthenticated", "ログインが必要です");
-        if (!can(actor.role, operation)) {
-          throw new AppError("forbidden", `この操作を行う権限がありません（現在のロール: ${actor.role}）`);
-        }
+        assertCan(actor, operation);
         return action(actor);
       }),
   };

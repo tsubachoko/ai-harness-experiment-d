@@ -15,9 +15,10 @@ const SERVER_BUILD = join(BUILD_DIR, "server/index.js");
 process.on("uncaughtException", (error) => console.error("uncaughtException", error));
 process.on("unhandledRejection", (reason) => console.error("unhandledRejection", reason));
 
-const securityHeaders: RequestHandler = (_request, response, next) => {
+const securityHeaders: RequestHandler = (request, response, next) => {
   response.set({
-    "Cache-Control": "no-store",
+    // 公開エンドポイントは、保存してよいが毎回 ETag で確かめさせる。管理画面は保存させない
+    "Cache-Control": request.path.startsWith("/api/public/") ? "no-cache" : "no-store",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "same-origin",

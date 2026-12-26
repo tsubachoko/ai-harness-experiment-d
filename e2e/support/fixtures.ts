@@ -1,3 +1,5 @@
+import { cpSync } from "node:fs";
+import { join } from "node:path";
 import { type BrowserContext, test as base, expect, type Page } from "@playwright/test";
 import type { Role } from "../../app/domain/authorization.ts";
 import { createDataDir, type RunningApp, removeDataDir, startApp } from "./app.ts";
@@ -25,6 +27,8 @@ type Fixtures = {
   app: RunningApp;
   /** 起動前に用意するデータの件数。test.use で指定する */
   seed: SeedSize | null;
+  /** 起動前に複製する、旧版のデータの場所。test.use で指定する */
+  legacyData: string | null;
   problems: string[];
   /** 指定したユーザーでログイン済みの、独立したブラウザコンテキストの画面を開く */
   openAs: (user: Role | User) => Promise<Page>;
@@ -32,6 +36,7 @@ type Fixtures = {
 
 export const test = base.extend<Fixtures>({
   seed: [null, { option: true }],
+  legacyData: [null, { option: true }],
 
   // biome-ignore lint/correctness/noEmptyPattern: Playwright が分割代入の形を要求する
   problems: async ({}, use) => {
@@ -40,8 +45,9 @@ export const test = base.extend<Fixtures>({
     expect(problems, "ブラウザとサーバーのエラー、データの不変条件の違反").toEqual([]);
   },
 
-  app: async ({ seed, problems }, use) => {
+  app: async ({ seed, legacyData, problems }, use) => {
     const dataDir = createDataDir();
+    if (legacyData) cpSync(join(legacyData, "cms.sqlite"), join(dataDir, "cms.sqlite"));
     if (seed) await seedData(dataDir, seed);
     const app = await startApp(dataDir);
     await use(app);

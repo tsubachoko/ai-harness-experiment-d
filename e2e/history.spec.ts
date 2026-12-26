@@ -1,5 +1,12 @@
 import type { Page } from "@playwright/test";
-import { answerDialog, createEntry, openEntry, saveEntry } from "./support/actions.ts";
+import {
+  answerDialog,
+  createEntry,
+  openEntry,
+  publicState,
+  publishEntry,
+  saveEntry,
+} from "./support/actions.ts";
 import { expect, test } from "./support/fixtures.ts";
 
 const rows = (page: Page) => page.getByTestId("history-row");
@@ -69,31 +76,34 @@ test("F-HIST-3 F-HIST-4 エントリの履歴だけを表示し、過去の内�
     body: '{"v":2}',
     format: "pretty",
     envelope: true,
-    publish: true,
   });
   await expect(page.getByTestId("message-success")).toContainText("バージョン 2");
+  await publishEntry(page);
   await page.getByTestId("entry-history").click();
-  await expect(rows(page)).toHaveCount(2);
+  await expect(rows(page)).toHaveCount(3);
 
   const canceled = answerDialog(page, false);
-  await rows(page).nth(1).getByTestId("history-restore").click();
+  await rows(page).nth(2).getByTestId("history-restore").click();
   expect(await canceled).toContain("復元します");
-  await expect(rows(page)).toHaveCount(2);
+  await expect(rows(page)).toHaveCount(3);
 
-  await restore(page, 1);
+  await restore(page, 2);
   await expect(page.getByTestId("message-success")).toContainText("バージョン 3");
   await expect(page.getByTestId("entry-name")).toHaveValue("初版");
   await expect(page.getByTestId("entry-description")).toHaveValue("説明 1");
   await expect(page.getByTestId("entry-slug")).toHaveValue("doc-renamed");
   await expect(page.getByTestId("output-format")).toHaveValue("minified");
   await expect(page.getByTestId("output-envelope")).not.toBeChecked();
-  expect(await (await request.get("/api/public/doc-renamed")).text()).toBe('{"v":1}');
+  // F-PUB-6: 復元は編集中の内容だけを変える。配信する本文は、公開した第 2 版のまま
+  await publicState(page).toHaveAttribute("data-state", "stale");
+  expect(await (await request.get("/api/public/doc-renamed")).text()).toBe('{"v":2}');
   await page.getByTestId("entry-history").click();
   await expect(rows(page).first()).toContainText(/復元 v3/);
 });
 
 test("F-HIST-4 削除済みエントリの復元: slug が再利用されていれば拒否し、空けば復元できる", async ({
   openAs,
+  request,
 }) => {
   const page = await openAs("editor");
   const remove = async () => {
@@ -103,6 +113,7 @@ test("F-HIST-4 削除済みエントリの復元: slug が再利用されてい�
     await expect(page.getByTestId("message-success")).toContainText("削除しました");
   };
   await createEntry(page, "lost", { body: '"元の内容"' });
+  await publishEntry(page);
   const historyUrl = `${page.url()}/history`;
   await remove();
   await createEntry(page, "lost", { body: '"別のエントリ"' });
@@ -116,8 +127,11 @@ test("F-HIST-4 削除済みエントリの復元: slug が再利用されてい�
   await openEntry(page, "lost");
   await remove();
   await page.getByTestId("nav-history").click();
-  // 新しい順に、別のエントリの削除・作成、元のエントリの削除・作成
+  // 新しい順に、別のエントリの削除・作成、元のエントリの削除・公開・作成
   await restore(page, 2);
   await expect(page.getByTestId("message-success")).toContainText("バージョン 2");
   await expect(page.getByTestId("entry-body")).toHaveValue('"元の内容"');
+  // F-PUB-6: 公開中に削除しても、非公開で復元する
+  await publicState(page).toHaveAttribute("data-state", "unpublished");
+  expect((await request.get("/api/public/lost")).status()).toBe(404);
 });

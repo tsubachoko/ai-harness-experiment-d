@@ -1,13 +1,14 @@
 import { Link, type ShouldRevalidateFunction } from "react-router";
-import { can } from "../domain/authorization.ts";
-import type { Entry } from "../domain/entry.ts";
+import { can, canOperateEntry } from "../domain/authorization.ts";
+import { type Entry, entryTitle } from "../domain/entry.ts";
 import { ConfirmForm } from "../ui/confirm-form.tsx";
 import { EntryForm } from "../ui/entry-form.tsx";
 import { FIELD_LABELS, OUTPUT_FORMAT_LABELS } from "../ui/labels.ts";
 import { Message } from "../ui/message.tsx";
+import { PublicationSection } from "../ui/publication-section.tsx";
 import { Time } from "../ui/time.tsx";
-import { useCurrentRole } from "../ui/use-current-user.ts";
-import { readEntryInput, submittedEntry } from "../web/entry-form.ts";
+import { useCurrentUser } from "../ui/use-current-user.ts";
+import { readEntryUpdate, submittedEntry } from "../web/entry-form.ts";
 import { loadedVersion, readForm, textField } from "../web/form.ts";
 import { load, redirectWithMessage, submit, withFlash } from "../web/respond.ts";
 import type { Route } from "./+types/entry-edit";
@@ -17,8 +18,14 @@ export const meta: Route.MetaFunction = ({ loaderData }) => [
 ];
 
 export async function loader({ request, url, params }: Route.LoaderArgs) {
-  const entry = await load({ request, url }, (cms, token) => cms.entries.get(token, params.id));
-  return withFlash(request, { entry });
+  const content = await load({ request, url }, (cms, token) => {
+    const role = cms.auth.currentUser(token)?.role;
+    return {
+      entry: cms.entries.get(token, params.id),
+      ownerCandidates: role && can(role, "entry.change-owner") ? cms.entries.ownerCandidates(token) : null,
+    };
+  });
+  return withFlash(request, content);
 }
 
 /**
@@ -30,24 +37,46 @@ export const shouldRevalidate: ShouldRevalidateFunction = ({ actionStatus, defau
 
 export async function action({ request, url, params }: Route.ActionArgs) {
   const form = await readForm(request);
-  if (textField(form, "intent") === "delete") {
+  const intent = textField(form, "intent");
+  if (intent === "delete") {
     return submit({ request, url }, null, (cms, token) => {
       const entry = cms.entries.remove(token, params.id);
-      return redirectWithMessage("/entries", `「${entry.name}」を削除しました`);
+      return redirectWithMessage("/entries", `${entryTitle(entry)}を削除しました`);
     });
   }
-  const input = readEntryInput(form);
+  if (intent === "publish") {
+    return submit({ request, url }, null, (cms, token) => {
+      const entry = cms.entries.publish(token, params.id, loadedVersion(form));
+      return redirectWithMessage(
+        `/entries/${entry.id}`,
+        `${entryTitle(entry)}のバージョン ${entry.version} を公開しました`,
+      );
+    });
+  }
+  if (intent === "unpublish") {
+    return submit({ request, url }, null, (cms, token) => {
+      const entry = cms.entries.unpublish(token, params.id);
+      return redirectWithMessage(`/entries/${entry.id}`, `${entryTitle(entry)}を非公開にしました`);
+    });
+  }
+  const input = readEntryUpdate(form);
   const values = { ...submittedEntry(input), version: textField(form, "version") };
   return submit({ request, url }, values, (cms, token) => {
-    const entry = cms.entries.update(token, params.id, input, loadedVersion(form));
-    return redirectWithMessage(`/entries/${entry.id}`, `バージョン ${entry.version} として保存しました`);
+    const loaded = loadedVersion(form);
+    const entry = cms.entries.update(token, params.id, input, loaded);
+    const saved = `バージョン ${entry.version} として保存しました`;
+    const message =
+      input.owner === undefined
+        ? `を${saved}`
+        : `の担当者を ${entry.owner} さんに変更しました${entry.version === loaded ? "" : `。${saved}`}`;
+    return redirectWithMessage(`/entries/${entry.id}`, entryTitle(entry) + message);
   });
 }
 
 export default function EntryEdit({ loaderData, actionData }: Route.ComponentProps) {
-  const { entry, flash } = loaderData;
-  const role = useCurrentRole();
-  const readOnly = !can(role, "entry.update");
+  const { entry, ownerCandidates, flash } = loaderData;
+  const user = useCurrentUser();
+  const readOnly = !canOperateEntry(user, "entry.update", entry);
   const values = { ...entry, ...actionData?.values };
   return (
     <>
@@ -63,34 +92,31 @@ export default function EntryEdit({ loaderData, actionData }: Route.ComponentPro
           <a href={`/entries/${entry.id}`}>入力を破棄して最新の内容を読み込む</a>
         </p>
       )}
+      {readOnly && can(user.role, "entry.update") && (
+        <p className="note">
+          担当者は {entry.owner} さんです。変更できるのは担当者と admin だけなので、内容の閲覧だけができます。
+        </p>
+      )}
       <EntryFacts entry={entry} showSettings={readOnly} />
+      <PublicationSection entry={entry} canPublish={canOperateEntry(user, "entry.publish", entry)} />
       <EntryForm
         key={entry.version}
         values={values}
         version={values.version}
         errors={actionData?.errors}
         readOnly={readOnly}
+        owner={ownerCandidates && { loaded: entry.owner, candidates: ownerCandidates }}
       />
-      {can(role, "entry.delete") && <DeleteSection entry={entry} />}
+      {canOperateEntry(user, "entry.delete", entry) && <DeleteSection entry={entry} />}
     </>
   );
 }
 
 function EntryFacts({ entry, showSettings }: { entry: Entry; showSettings: boolean }) {
-  const publicPath = `/api/public/${entry.slug}`;
   return (
     <dl className="facts">
-      <dt>公開状態</dt>
-      <dd>
-        <span className={entry.published ? "badge on" : "badge"}>{entry.published ? "公開" : "非公開"}</span>{" "}
-        {entry.published ? (
-          <a href={publicPath} target="_blank" rel="noreferrer">
-            {publicPath}
-          </a>
-        ) : (
-          <span className="note">{publicPath}（公開すると取得できます）</span>
-        )}
-      </dd>
+      <dt>{FIELD_LABELS.owner}</dt>
+      <dd>{entry.owner}</dd>
       {showSettings && (
         <>
           <dt>{FIELD_LABELS.outputFormat}</dt>
@@ -122,7 +148,7 @@ function DeleteSection({ entry }: { entry: Entry }) {
         intent="delete"
         testId="entry-delete"
         className="danger"
-        message={`「${entry.name}」（${entry.slug}）を削除します。一覧と公開 URL から消えます。`}
+        message={`${entryTitle(entry)}を削除します。一覧と公開 URL から消えます。`}
       >
         このエントリを削除
       </ConfirmForm>

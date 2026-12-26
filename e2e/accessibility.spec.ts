@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { createEntry } from "./support/actions.ts";
+import { createEntry, publishEntry, saveEntry } from "./support/actions.ts";
 import { expect, passwordOf, test } from "./support/fixtures.ts";
 
 test("N-6 主要な画面に serious 以上のアクセシビリティ違反がない", async ({ openAs, page: login }) => {
@@ -15,9 +15,13 @@ test("N-6 主要な画面に serious 以上のアクセシビリティ違反が�
   await audit(login, "ログイン");
   const page = await openAs("admin");
   await audit(page, "空の一覧");
-  await createEntry(page, "sample", { publish: true });
+  await createEntry(page, "sample");
   const entryUrl = page.url();
-  await audit(page, "編集");
+  await publishEntry(page);
+  await audit(page, "編集（公開中）");
+  await saveEntry(page, { body: "2" });
+  await expect(page.getByTestId("message-success")).toContainText("バージョン 2");
+  await audit(page, "編集（未公開の変更あり）");
   await page.getByTestId("entry-body").fill("{");
   await page.getByTestId("entry-save").click();
   await expect(page.getByTestId("message-error")).toBeVisible();
@@ -30,6 +34,9 @@ test("N-6 主要な画面に serious 以上のアクセシビリティ違反が�
     await page.goto(path);
     await audit(page, path);
   }
+  const other = await openAs("editor");
+  await other.goto(entryUrl);
+  await audit(other, "担当外の editor の閲覧");
   const viewer = await openAs("viewer");
   await viewer.goto(entryUrl);
   await audit(viewer, "閲覧");
@@ -61,11 +68,12 @@ test("N-6 ログインから作成・検索・編集・削除までキーボー�
     await tabTo(`entry-${name}`);
     await page.keyboard.type(text);
   }
-  await tabTo("entry-publish");
-  await press("Space");
   await tabTo("entry-save");
   await press("Enter");
   await expect(page.getByTestId("message-success")).toContainText("作成しました");
+  await tabTo("entry-publish");
+  await press("Enter");
+  await expect(page.getByTestId("message-success")).toContainText("公開しました");
 
   await tabTo("nav-entries");
   await press("Enter");
@@ -75,7 +83,7 @@ test("N-6 ログインから作成・検索・編集・削除までキーボー�
   await expect(page).toHaveURL(/q=key/);
   await page.getByTestId("entry-row").getByRole("link").focus();
   await press("Enter");
-  await expect(page.getByTestId("entry-publish")).toBeChecked();
+  await expect(page.getByTestId("entry-public-state")).toHaveAttribute("data-state", "published");
   page.once("dialog", (dialog) => dialog.accept());
   await tabTo("entry-delete");
   await press("Enter");

@@ -1,6 +1,14 @@
 import { Agent, request as httpRequest } from "node:http";
 import type { Page, Request } from "@playwright/test";
-import { answerDialog, createEntry, openEntry, saveEntry } from "./support/actions.ts";
+import {
+  addUser,
+  answerDialog,
+  createEntry,
+  openEntry,
+  publishEntry,
+  saveEntry,
+  unpublishEntry,
+} from "./support/actions.ts";
 import { expect, test } from "./support/fixtures.ts";
 
 /** 操作で実際にアプリへ送られた変更要求を採取する（エラー収集サーバーへの送信は除く） */
@@ -35,8 +43,10 @@ test("F-AUTH-5 F-USER-4 権限のないロールによる直接リクエスト�
   await editor.getByTestId("entry-new").click();
   const create = await capture(editor, () => saveEntry(editor, { name: "n", slug: "target", body: "1" }));
   await expect(editor.getByTestId("message-success")).toBeVisible();
-  const update = await capture(editor, () => saveEntry(editor, { name: "更新", publish: true }));
+  const update = await capture(editor, () => saveEntry(editor, { name: "更新" }));
   await expect(editor.getByTestId("message-success")).toContainText("バージョン 2");
+  const publish = await capture(editor, () => publishEntry(editor));
+  const unpublish = await capture(editor, () => unpublishEntry(editor));
   const remove = await capture(editor, () => accept(editor, "entry-delete"));
   await editor.getByTestId("nav-history").click();
   const restore = await capture(editor, () => accept(editor, "history-restore"));
@@ -53,12 +63,22 @@ test("F-AUTH-5 F-USER-4 権限のないロールによる直接リクエスト�
   const updateUser = await capture(admin, () => admin.getByTestId("user-save").click());
   await expect(admin.getByTestId("message-success")).toBeVisible();
 
+  // F-OWN-2: 担当者でない editor も、エントリを変更できない
+  const other = await openAs(await addUser(admin, "other", "editor"));
+
   const before = await (await viewer.request.get("/history")).text();
   const denied: [string, Page, Request][] = [
     ["作成", viewer, create],
     ["更新", viewer, update],
+    ["公開", viewer, publish],
+    ["非公開", viewer, unpublish],
     ["削除", viewer, remove],
     ["復元", viewer, restore],
+    ["更新（担当外）", other, update],
+    ["公開（担当外）", other, publish],
+    ["非公開（担当外）", other, unpublish],
+    ["削除（担当外）", other, remove],
+    ["復元（担当外）", other, restore],
     ["ユーザー作成 (viewer)", viewer, createUser],
     ["ユーザー作成 (editor)", editor, createUser],
     ["ユーザー更新 (viewer)", viewer, updateUser],
@@ -108,8 +128,10 @@ test("ST-3 壊れた入力や存在しない対象に 5xx を返さない", asyn
     { version: "1", slug: "a".repeat(100_000) },
     { version: "1", body: "[".repeat(200_000) },
     { version: "1", body: "[".repeat(200_000) + "]".repeat(200_000) },
-    { version: "1", published: "maybe", outputFormat: "xml", outputEnvelope: "" },
+    { version: "1", outputFormat: "xml", outputEnvelope: "" },
     { intent: "unknown" },
+    { intent: "publish" },
+    { intent: "publish", version: "99" },
   ];
   for (const path of [
     "/entries/new",

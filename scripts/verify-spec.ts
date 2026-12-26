@@ -1,18 +1,10 @@
-/**
- * L4: Quint モデルの型検査・テスト・ランダムシミュレーション。
- * シミュレーションはモデルごとに SAMPLES 件を保ったままシャードに分け、CPU 数まで並列に実行する。
- */
+/** L4: Quint モデルの型検査・テスト・ランダムシミュレーション。モデルごとに並列に実行する。 */
 import { execFile } from "node:child_process";
-import { availableParallelism } from "node:os";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
 const SAMPLES = 1000;
-const MODELS = [
-  { name: "entries", shards: 8 },
-  { name: "users", shards: 3 },
-  { name: "sessions", shards: 1 },
-];
+const MODELS = ["entries", "users", "sessions"];
 
 async function quint(...args: string[]) {
   try {
@@ -24,42 +16,24 @@ async function quint(...args: string[]) {
   }
 }
 
-type Job = { label: string; execute: () => Promise<string> };
+/** 出力から成功を示す部分を取り出す。なければ、何も実行されなかったとみなして失敗にする。 */
+function expectOutput(output: string, pattern: RegExp): string {
+  const found = output.match(pattern)?.[0];
+  if (!found) throw new Error(`成功の記録がない\n${output}`);
+  return found;
+}
 
-const jobs: Job[] = MODELS.flatMap(({ name, shards }) => {
-  const file = `spec/${name}.qnt`;
-  const samples = Math.ceil(SAMPLES / shards);
-  const simulations = Array.from({ length: shards }, (_, shard) => ({
-    label: `${name} run ${shard + 1}/${shards} (${samples} samples)`,
-    execute: async () => {
-      const options = ["--backend=typescript", "--invariant=inv", "--max-steps=30"];
-      const output = await quint("run", file, ...options, `--max-samples=${samples}`);
-      const ok = output.match(/\[ok\].*/)?.[0];
-      if (!ok) throw new Error(output);
-      return ok;
-    },
-  }));
-  const test = {
-    label: `${name} typecheck + test`,
-    execute: async () => {
-      await quint("typecheck", file);
-      const output = await quint("test", file, "--backend=typescript");
-      const passed = output.match(/\d+ passing/)?.[0];
-      if (!passed) throw new Error(`実行されたテストがない\n${output}`);
-      return passed;
-    },
-  };
-  return [...simulations, test];
-});
-
-async function worker() {
-  for (let job = jobs.shift(); job; job = jobs.shift()) {
-    try {
-      console.log(`${job.label}: ${await job.execute()}`);
-    } catch (error) {
-      console.error(`${job.label}: 失敗\n${error}`);
-      process.exitCode = 1;
-    }
+async function verify(model: string): Promise<void> {
+  const file = `spec/${model}.qnt`;
+  try {
+    await quint("typecheck", file);
+    const tests = expectOutput(await quint("test", file, "--backend=typescript"), /\d+ passing/);
+    const options = ["--backend=typescript", "--invariant=inv", "--max-steps=30"];
+    const simulation = await quint("run", file, ...options, `--max-samples=${SAMPLES}`);
+    console.log(`${model}: ${tests}、${SAMPLES} サンプル ${expectOutput(simulation, /\[ok\].*/)}`);
+  } catch (error) {
+    console.error(`${model}: 失敗\n${error}`);
+    process.exitCode = 1;
   }
 }
-await Promise.all(Array.from({ length: availableParallelism() }, worker));
+await Promise.all(MODELS.map(verify));

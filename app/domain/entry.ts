@@ -11,7 +11,6 @@ export type EntryAttributes = {
   slug: string;
   description: string;
   body: string;
-  published: boolean;
   outputFormat: OutputFormat;
   outputEnvelope: boolean;
 };
@@ -19,6 +18,10 @@ export type EntryAttributes = {
 export type Entry = EntryAttributes & {
   id: string;
   version: number;
+  /** 公開版の version。null は非公開 */
+  publishedVersion: number | null;
+  /** 担当者のユーザー名 */
+  owner: string;
   createdAt: string;
   updatedAt: string;
   updatedBy: string;
@@ -27,8 +30,20 @@ export type Entry = EntryAttributes & {
 /** 一覧に必要な項目だけ（body を読み込まない） */
 export type EntrySummary = Pick<
   Entry,
-  "id" | "name" | "slug" | "published" | "version" | "updatedAt" | "updatedBy"
+  "id" | "name" | "slug" | "version" | "publishedVersion" | "owner" | "updatedAt" | "updatedBy"
 >;
+
+/** 公開中、非公開、公開中・未公開の変更あり */
+export const PUBLIC_STATES = ["published", "unpublished", "stale"] as const;
+export type PublicState = (typeof PUBLIC_STATES)[number];
+
+export function publicStateOf(entry: Pick<Entry, "version" | "publishedVersion">): PublicState {
+  if (entry.publishedVersion === null) return "unpublished";
+  return entry.publishedVersion === entry.version ? "published" : "stale";
+}
+
+/** 操作の確認や結果に示す呼び方。名前は重複しうるので slug を添える */
+export const entryTitle = ({ name, slug }: Pick<Entry, "name" | "slug">) => `「${name}」（${slug}）`;
 
 /** 新規作成時の初期値 */
 export const NEW_ENTRY: EntryAttributes = {
@@ -36,13 +51,14 @@ export const NEW_ENTRY: EntryAttributes = {
   slug: "",
   description: "",
   body: "",
-  published: false,
   outputFormat: "pretty",
   outputEnvelope: false,
 };
 
 /** 外部から届いた未検証の入力。指定のない属性は元の値を保つ。 */
 export type EntryInput = Partial<Record<keyof EntryAttributes, unknown>>;
+/** 更新では担当者も指定できる（admin のみ）。 */
+export type EntryUpdateInput = EntryInput & { owner?: unknown };
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: 制御文字の検出が目的
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
@@ -110,11 +126,9 @@ export function parseEntryInput(
     attributes[field] = field === "description" || field === "body" ? normalizeLineBreaks(value) : value;
     reject(field, checks[field](attributes[field]));
   }
-  for (const field of ["published", "outputEnvelope"] as const) {
-    const value = input[field] ?? base[field];
-    if (typeof value === "boolean") attributes[field] = value;
-    else reject(field, TYPE_ERROR);
-  }
+  const envelope = input.outputEnvelope ?? base.outputEnvelope;
+  if (typeof envelope === "boolean") attributes.outputEnvelope = envelope;
+  else reject("outputEnvelope", TYPE_ERROR);
   const format = OUTPUT_FORMATS.find((f) => f === (input.outputFormat ?? base.outputFormat));
   if (format) attributes.outputFormat = format;
   else reject("outputFormat", "出力形式は pretty か minified を選んでください");
@@ -122,7 +136,10 @@ export function parseEntryInput(
   return { attributes, errors };
 }
 
+export const sameAttributes = (a: EntryAttributes, b: EntryAttributes): boolean =>
+  (Object.keys(NEW_ENTRY) as (keyof EntryAttributes)[]).every((field) => a[field] === b[field]);
+
 export function attributesOf(entry: EntryAttributes): EntryAttributes {
-  const { name, slug, description, body, published, outputFormat, outputEnvelope } = entry;
-  return { name, slug, description, body, published, outputFormat, outputEnvelope };
+  const { name, slug, description, body, outputFormat, outputEnvelope } = entry;
+  return { name, slug, description, body, outputFormat, outputEnvelope };
 }

@@ -1,0 +1,38 @@
+{
+  "site-config": {
+    "status": 200,
+    "body": "{\n  \"slug\": \"site-config\",\n  \"version\": 3,\n  \"updatedAt\": \"2026-12-26T16:02:59.108Z\",\n  \"data\": {\n    \"v\": 3,\n    \"big\": 12345678901234567890,\n    \"f\": 1.0\n  }\n}"
+  },
+  "draft": {
+    "status": 404,
+    "body": "{\"error\":\"Not Found\"}"
+  },
+  "toggled": {
+    "status": 404,
+    "body": "{\"error\":\"Not Found\"}"
+  },
+  "before-rename": {
+    "status": 404,
+    "body": "{\"error\":\"Not Found\"}"
+  },
+  "renamed": {
+    "status": 200,
+    "body": "[1,2]"
+  },
+  "restored": {
+    "status": 200,
+    "body": "\"初版\""
+  },
+  "deleted": {
+    "status": 404,
+    "body": "{\"error\":\"Not Found\"}"
+  },
+  "revived": {
+    "status": 200,
+    "body": "{}"
+  },
+  "none": {
+    "status": 404,
+    "body": "{\"error\":\"Not Found\"}"
+  }
+}

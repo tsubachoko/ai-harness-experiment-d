@@ -277,8 +277,14 @@ fieldset select {
   gap: 0.2rem;
   font-size: 0.9rem;
 }
-.filter input,
+.filter input:not([type="checkbox"]),
 .filter select {
+  height: 2.5rem;
+}
+.filter label.inline {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   height: 2.5rem;
 }
 .filter a {
@@ -361,10 +367,29 @@ pre {
   color: var(--muted);
   font-size: 0.85rem;
 }
-.badge.on {
+.badge.published {
   border-color: var(--success);
   background: var(--success-soft);
   color: var(--success);
+}
+.badge.stale {
+  border-color: #8a5200;
+  background: #fff4e0;
+  color: #7a4800;
+}
+.publication {
+  margin-bottom: 1.25rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.publication p {
+  margin: 0.25rem 0 0.5rem;
+  overflow-wrap: anywhere;
+}
+.publication .actions {
+  flex-wrap: wrap;
 }
 .actions,
 .pagination {

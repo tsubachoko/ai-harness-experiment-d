@@ -54,9 +54,10 @@ module users {
   action step = {
     nondet actor = NAMES.oneOf()
     nondet target = NAMES.oneOf()
-    nondet role = ROLES.oneOf()
-    nondet active = Set(true, false).oneOf()
-    any { create(actor, target, role), changeRole(actor, target, role), setActive(actor, target, active) }
+    any {
+      { nondet role = ROLES.oneOf() any { create(actor, target, role), changeRole(actor, target, role) } },
+      { nondet active = Set(true, false).oneOf() setActive(actor, target, active) },
+    }
   }
 
   // (a) 有効な admin が常に 1 人以上

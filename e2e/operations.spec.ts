@@ -88,8 +88,8 @@ test.describe("大量のデータ", () => {
       await expect(rows).toHaveCount(11);
     });
     await measure("公開状態での絞り込み", async () => {
-      await page.getByLabel("公開状態").selectOption("published");
-      await expect(rows).toHaveCount(5);
+      await page.getByTestId("entry-state-filter").selectOption("stale");
+      await expect(rows).toHaveCount(3);
     });
     await measure("変更履歴", async () => {
       await page.getByTestId("nav-history").click();

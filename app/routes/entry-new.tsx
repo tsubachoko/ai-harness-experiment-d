@@ -1,4 +1,4 @@
-import { NEW_ENTRY } from "../domain/entry.ts";
+import { entryTitle, NEW_ENTRY } from "../domain/entry.ts";
 import { EntryForm } from "../ui/entry-form.tsx";
 import { Message } from "../ui/message.tsx";
 import { readEntryInput, submittedEntry } from "../web/entry-form.ts";
@@ -16,7 +16,7 @@ export async function action({ request, url }: Route.ActionArgs) {
   const input = readEntryInput(await readForm(request));
   return submit({ request, url }, submittedEntry(input), (cms, token) => {
     const entry = cms.entries.create(token, input);
-    return redirectWithMessage(`/entries/${entry.id}`, `「${entry.name}」を作成しました`);
+    return redirectWithMessage(`/entries/${entry.id}`, `${entryTitle(entry)}を作成しました`);
   });
 }
 

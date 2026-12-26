@@ -1,9 +1,7 @@
 import { Form, Link } from "react-router";
-import { can } from "../domain/authorization.ts";
 import { TARGET_TYPES } from "../domain/history.ts";
 import { HistoryTable, Pagination } from "../ui/history-table.tsx";
 import { TARGET_TYPE_LABELS } from "../ui/labels.ts";
-import { useCurrentRole } from "../ui/use-current-user.ts";
 import { pageNumber } from "../web/form.ts";
 import { load } from "../web/respond.ts";
 import type { Route } from "./+types/history-list";
@@ -25,7 +23,6 @@ export async function loader({ request, url }: Route.LoaderArgs) {
 
 export default function HistoryList({ loaderData }: Route.ComponentProps) {
   const { records, actors, filter } = loaderData;
-  const role = useCurrentRole();
   return (
     <>
       <h1>変更履歴</h1>
@@ -57,11 +54,7 @@ export default function HistoryList({ loaderData }: Route.ComponentProps) {
         <button type="submit">絞り込む</button>
         <Link to="/history">条件を解除</Link>
       </Form>
-      <HistoryTable
-        records={records}
-        canRestore={can(role, "entry.restore")}
-        emptyText="条件に一致する変更履歴はありません。"
-      />
+      <HistoryTable records={records} emptyText="条件に一致する変更履歴はありません。" />
       <Pagination {...loaderData} />
     </>
   );
