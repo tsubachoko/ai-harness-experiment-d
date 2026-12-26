@@ -299,7 +299,7 @@ describe("エントリ", () => {
       body: fc.json(),
     });
     fc.assert(
-      fc.property(fc.array(step, { maxLength: 25 }), (steps) => {
+      fc.property(fc.array(step, { maxLength: 25, size: "max" }), (steps) => {
         for (const { kind, pick, slug, body } of steps) {
           const live = store.entries.list();
           const target = live[pick % (live.length || 1)];
