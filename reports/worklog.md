@@ -141,3 +141,14 @@
   - `ETag` は応答本文に加えて公開版の version とエントリの id も含めたハッシュにする。同じ本文で公開し直したときも古い値に 304 を返さない（F-API-4 の厳しいほうの読み方）。
   - `entry-owner` は編集フォームの中に置き、`entry-save` で保存する。「担当者の変更だけでは version は増えない」（F-OWN-4）は、保存に他の変更がなければ担当者変更だけを記録すると読む。
 - 次にやること: Quint モデル。
+
+## 24 [design] Quint モデルに公開版と担当者を追加
+- 日時: 2026-12-26T16:02:38Z
+- 実施内容: `spec/entries.qnt` に publish / unpublish / changeOwner と操作者を加え、不変条件に「配信する本文は publishedVersion の時点のもの」「admin 以外の操作は担当者によるものだけ」を追加（F-PUB-1〜6、F-OWN-2・3・4・7）。モデルに欠陥を 5 つ入れ、すべて検出することを確かめた。
+- 検出した問題: (a) シミュレーションが 1 件 1.2 秒になった（1000 件で約 20 分の CPU 時間）。Quint は動作が成り立たないと、囲んでいる `nondet` を全組み合わせで引き直すため → improvements/007。(b) 変更前のモデルは `loaded` を 1〜6 から選んでいたため、version 7 以降の更新を試していなかった。同じ書き直しで解消。
+- 次にやること: モデルの書き方と検証スクリプトの見直し。
+
+## 25 [improve] 削減: Quint の `nondet` の範囲を狭め、シャード分割をやめる
+- 日時: 2026-12-26T16:02:38Z
+- 実施内容: [improvements/007-narrow-nondet-in-models.md](improvements/007-narrow-nondet-in-models.md)。`verify:spec` は 47 秒（改善 001 の記録）→ 27 秒。モデルは大きくなっている。
+- 次にやること: domain 層。
