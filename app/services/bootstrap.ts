@@ -1,3 +1,4 @@
+import { SYSTEM_ACTOR } from "../domain/history.ts";
 import { parseNewUser } from "../domain/user.ts";
 import { createUser } from "../domain/user-changes.ts";
 import type { ServiceContext } from "./context.ts";
@@ -9,8 +10,6 @@ export const INITIAL_USERS = [
   { username: "editor", password: "editor1234", role: "editor" },
   { username: "viewer", password: "viewer1234", role: "viewer" },
 ] as const;
-
-const SYSTEM_ACTOR = "system";
 
 /** ユーザーが 1 人もいなければ固定ユーザーを登録する。 */
 export async function registerInitialUsers({ store, clock }: ServiceContext): Promise<void> {

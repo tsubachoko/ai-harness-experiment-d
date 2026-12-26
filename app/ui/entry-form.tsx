@@ -52,7 +52,7 @@ export function EntryForm({ values, version, errors, readOnly = false }: Props) 
         label={FIELD_LABELS.body}
         name="body"
         testId="entry-body"
-        hint="必須。1 MB 以下の正しい JSON"
+        hint="必須。1 MB 以下の正しい JSON。保存しても、公開するまで公開 URL の本文は変わりません"
         rows={16}
         className="code"
         spellCheck={false}
@@ -74,15 +74,7 @@ export function EntryForm({ values, version, errors, readOnly = false }: Props) 
 function OutputSettings({ values, errors }: Pick<Props, "values" | "errors">) {
   return (
     <fieldset>
-      <legend>公開と出力の設定（保存するとすぐに公開 URL へ反映されます）</legend>
-      <CheckboxField
-        label="公開する"
-        name="published"
-        testId="entry-publish"
-        hint="ON にすると、公開 URL から誰でも取得できます"
-        defaultChecked={values.published}
-        errors={errors}
-      />
+      <legend>出力の設定（公開中なら、保存するとすぐに公開 URL へ反映されます）</legend>
       <SelectField
         label={FIELD_LABELS.outputFormat}
         name="outputFormat"

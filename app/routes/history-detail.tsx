@@ -105,8 +105,8 @@ function ChangesTable({ changes }: { changes: HistoryRecord["changes"] }) {
   );
 }
 
-function Value({ value }: { value: string | boolean | undefined }) {
-  if (value === undefined) return <span className="note">（なし）</span>;
+function Value({ value }: { value: string | number | boolean | null | undefined }) {
+  if (value === undefined || value === null) return <span className="note">（なし）</span>;
   if (value === "") return <span className="note">（空）</span>;
   if (typeof value === "boolean") return value ? "ON" : "OFF";
   return <pre>{value}</pre>;

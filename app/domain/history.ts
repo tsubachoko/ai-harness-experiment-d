@@ -1,10 +1,23 @@
-import type { EntryAttributes } from "./entry.ts";
+import type { Entry, EntryAttributes } from "./entry.ts";
 import type { UserAttributes } from "./user.ts";
 
-export const ENTRY_OPERATIONS = ["create", "update", "delete", "restore"] as const;
+/** 内容を保存する操作。version を 1 増やし、更新日時と更新者を変える */
+export const SAVE_OPERATIONS = ["create", "update", "restore"] as const;
+export const ENTRY_OPERATIONS = [
+  ...SAVE_OPERATIONS,
+  "delete",
+  "publish",
+  "unpublish",
+  "change-owner",
+  /** 旧版のデータからの移行。旧版のエントリに 1 度だけ記録する */
+  "migrate",
+] as const;
 export const USER_OPERATIONS = ["create", "change-role", "change-active", "change-password"] as const;
 export type EntryOperation = (typeof ENTRY_OPERATIONS)[number];
 export type UserOperation = (typeof USER_OPERATIONS)[number];
+
+/** 利用者の操作によらない変更の操作者 */
+export const SYSTEM_ACTOR = "system";
 
 export const TARGET_TYPES = ["entry", "user"] as const;
 export type TargetType = (typeof TARGET_TYPES)[number];
@@ -12,14 +25,20 @@ export type TargetType = (typeof TARGET_TYPES)[number];
 /** 属性ごとの変更前後の値。before がなければ新しく現れ、after がなければ消えたことを表す。 */
 export type Changes<T> = { [K in keyof T]?: { before?: T[K]; after?: T[K] } };
 
+/** エントリの属性のうち、変更前後の値を履歴に残すもの */
+export type TrackedAttributes = EntryAttributes & Pick<Entry, "publishedVersion" | "owner">;
+
+/** 旧版の履歴にだけ現れる属性。履歴は書き換えないので、移行後も残る */
+export type LegacyAttributes = { published: boolean };
+
 type RecordBase = { at: string; actor: string; targetId: string; targetLabel: string };
 
 export type EntryRecord = RecordBase & {
   targetType: "entry";
   operation: EntryOperation;
-  /** 操作後の version。削除では、削除した時点の version */
+  /** 操作後の version。内容を保存しない操作では、その時点の version（公開では公開した version） */
   version: number;
-  changes: Changes<EntryAttributes>;
+  changes: Changes<TrackedAttributes & LegacyAttributes>;
   /** 復元のとき、元にした時点の version */
   restoredVersion?: number;
 };

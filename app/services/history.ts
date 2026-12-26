@@ -30,7 +30,7 @@ export function historyService({ store, authorize }: ServiceContext) {
       authorize(token, "history.view", () => {
         const slug = store.history.lastLabel("entry", entryId);
         if (slug === null) throw new AppError("not_found", "指定されたエントリは見つかりません");
-        const deleted = store.entries.ownerOfSlug(slug) !== entryId;
+        const deleted = store.entries.idOfSlug(slug) !== entryId;
         return { ...search({ targetType: "entry", targetId: entryId, page }), slug, deleted };
       }),
 

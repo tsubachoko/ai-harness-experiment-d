@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type EntryInput, NEW_ENTRY, parseEntryInput } from "./entry.ts";
+import { type EntryInput, NEW_ENTRY, parseEntryInput, publicStateOf } from "./entry.ts";
 
 const valid = { name: "設定", slug: "config", body: "{}" };
 const errorsOf = (input: EntryInput) => parseEntryInput({ ...valid, ...input }).errors.map((e) => e.field);
@@ -49,7 +49,6 @@ describe("エントリの入力検証", () => {
     ["body マルチバイトで 1 MB 超", { body: `"${"あ".repeat(MB / 3)}"` }],
     ["body 極端に深いネスト", { body: "[".repeat(100_000) + "]".repeat(100_000) }],
     ["outputFormat 不明", { outputFormat: "xml" }],
-    ["published 型違い", { published: "yes" }],
     ["outputEnvelope 型違い", { outputEnvelope: 1 }],
   ])("拒否: %s", (label, input) => {
     expect(errorsOf(input)).toEqual([label.split(" ")[0]]);
@@ -70,4 +69,12 @@ describe("エントリの入力検証", () => {
     expect(errors).toEqual([]);
     expect(attributes.description).toBe("a\n".repeat(250));
   });
+});
+
+it.each([
+  [null, "unpublished"],
+  [3, "published"],
+  [2, "stale"],
+] as const)("version 3 で publishedVersion が %s なら %s（3.1）", (publishedVersion, state) => {
+  expect(publicStateOf({ version: 3, publishedVersion })).toBe(state);
 });

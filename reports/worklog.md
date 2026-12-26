@@ -152,3 +152,10 @@
 - 日時: 2026-12-26T16:02:38Z
 - 実施内容: [improvements/007-narrow-nondet-in-models.md](improvements/007-narrow-nondet-in-models.md)。`verify:spec` は 47 秒（改善 001 の記録）→ 27 秒。モデルは大きくなっている。
 - 次にやること: domain 層。
+
+## 26 [implement] 公開版の分離とデータの移行
+- 日時: 2026-12-26T16:08:28Z
+- 実施内容: domain・storage・services・画面に「公開」「非公開」と公開版を実装（F-PUB-1〜7、F-ENTRY-6、F-LIST-1・3、F-HIST-6）。属性 `owner` は記録だけを加え、担当の制限は次に行う。旧版のアプリを HTTP で操作して作ったデータ（`e2e/legacy-data/`）を固定し、移行を実装した（N-7）。
+- 検出した問題: domain を変えた直後の単体は 23 件が失敗した。1 件ずつ見て、すべて仕様変更による正当な失敗だった（廃止した `published`、関数の改名、公開関数の追加、スキーマの用意の分離）。旧版のアプリは終了時に WAL を本体へ書き戻さないので、`cms.sqlite` だけを複製すると空になる。README の「`DATA_DIR` ごと複製する」は正しい。
+- 判断と根拠: データの不変条件の検査を `e2e/support/invariants.ts` にまとめ、単体のプロパティテストからも使う。公開版と履歴の一致（F-PUB-3）を同じコードで 3 か所（単体、E2E、探索）から調べられる。
+- 次にやること: 担当の制限。

@@ -77,8 +77,8 @@ export function RestoreButton({ record }: { record: Restorable }) {
       accessibleName={`この時点に復元（履歴 ${record.id}）`}
       message={
         `「${record.targetLabel}」を${point}（v${record.version}）の内容に復元します。\n` +
-        "名前・説明・本文・出力設定を新しいバージョンとして保存します。slug と公開設定は最新の値のままです" +
-        "（公開中に削除したエントリは、復元すると再び公開されます）。"
+        "名前・説明・本文・出力設定を新しいバージョンとして保存します。公開中の本文は、公開するまで変わりません。\n" +
+        "削除済みのエントリは、非公開で、あなたの担当として復元します。"
       }
     >
       復元

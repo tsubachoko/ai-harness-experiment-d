@@ -12,6 +12,8 @@ export const PERMISSIONS = {
   "entry.update": EDITORS,
   "entry.delete": EDITORS,
   "entry.restore": EDITORS,
+  "entry.publish": EDITORS,
+  "entry.unpublish": EDITORS,
   "history.view": ALL,
   "user.view": ADMINS,
   "user.create": ADMINS,

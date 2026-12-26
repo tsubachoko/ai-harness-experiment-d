@@ -1,21 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { EntrySummary } from "./entry.ts";
-import { filterEntries, parsePublishFilter } from "./entry-list.ts";
+import { filterEntries, parseStateFilter } from "./entry-list.ts";
 
-const entry = (name: string, slug: string, published: boolean): EntrySummary => ({
+const entry = (name: string, slug: string, publishedVersion: number | null): EntrySummary => ({
   id: slug,
   name,
   slug,
-  published,
-  version: 1,
+  version: 2,
+  publishedVersion,
+  owner: "",
   updatedAt: "",
   updatedBy: "",
 });
-const entries = [
-  entry("Site Config", "site", true),
-  entry("メニュー", "menu-100", false),
-  entry("100%", "x", true),
-];
+const entries = [entry("Site Config", "site", 2), entry("メニュー", "menu-100", null), entry("100%", "x", 1)];
 const slugs = (query: string, status: Parameters<typeof filterEntries>[1]["status"] = "all") =>
   filterEntries(entries, { query, status }).map((e) => e.slug);
 
@@ -30,12 +27,14 @@ describe("一覧の絞り込み", () => {
     expect(slugs("_")).toEqual([]);
   });
   it("公開状態で絞り込み、検索と組み合わせられる", () => {
-    expect(slugs("", "published")).toEqual(["site", "x"]);
+    expect(slugs("", "published")).toEqual(["site"]);
+    expect(slugs("", "stale")).toEqual(["x"]);
     expect(slugs("", "unpublished")).toEqual(["menu-100"]);
-    expect(slugs("100", "published")).toEqual(["x"]);
+    expect(slugs("100", "stale")).toEqual(["x"]);
+    expect(slugs("site", "stale")).toEqual([]);
   });
   it("不明な絞り込み条件は「すべて」とみなす", () => {
-    expect(parsePublishFilter("???")).toBe("all");
-    expect(parsePublishFilter("published")).toBe("published");
+    expect(parseStateFilter("???")).toBe("all");
+    expect(parseStateFilter("stale")).toBe("stale");
   });
 });

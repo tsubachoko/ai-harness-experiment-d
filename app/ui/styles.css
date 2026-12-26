@@ -361,10 +361,29 @@ pre {
   color: var(--muted);
   font-size: 0.85rem;
 }
-.badge.on {
+.badge.published {
   border-color: var(--success);
   background: var(--success-soft);
   color: var(--success);
+}
+.badge.stale {
+  border-color: #8a5200;
+  background: #fff4e0;
+  color: #7a4800;
+}
+.publication {
+  margin-bottom: 1.25rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.publication p {
+  margin: 0.25rem 0 0.5rem;
+  overflow-wrap: anywhere;
+}
+.publication .actions {
+  flex-wrap: wrap;
 }
 .actions,
 .pagination {

@@ -5,8 +5,10 @@ import {
   createEntry,
   deleteEntry,
   type EntryChange,
+  publishEntry,
   replay,
   restoreEntry,
+  unpublishEntry,
   updateEntry,
 } from "../domain/entry-changes.ts";
 import { type EntryListFilter, filterEntries } from "../domain/entry-list.ts";
@@ -36,8 +38,8 @@ export function entryService({ store, clock, authorize }: ServiceContext) {
   }
 
   function slugErrors(slug: string, ownId: string | null): FieldError[] {
-    const owner = store.entries.ownerOfSlug(slug);
-    if (owner === null || owner === ownId) return [];
+    const usedBy = store.entries.idOfSlug(slug);
+    if (usedBy === null || usedBy === ownId) return [];
     return [{ field: "slug", message: `slug「${slug}」は他のエントリが使用しています` }];
   }
 
@@ -69,10 +71,25 @@ export function entryService({ store, clock, authorize }: ServiceContext) {
     update: (token: SessionToken, id: string, input: EntryInput, loadedVersion: number): Entry =>
       authorize(token, "entry.update", (actor) => {
         const entry = find(id);
-        assertNotStale(entry, loadedVersion);
+        assertNotStale(entry, loadedVersion, "保存");
         const { attributes, errors } = parseEntryInput(input, attributesOf(entry));
         assertValid([...errors, ...slugErrors(attributes.slug, id)]);
         commit(updateEntry(entry, attributes, contextOf(actor)));
+        return find(id);
+      }),
+
+    /** 現在の内容を公開版にする。loadedVersion は画面に表示していた version（F-PUB-1、F-PUB-4） */
+    publish: (token: SessionToken, id: string, loadedVersion: number): Entry =>
+      authorize(token, "entry.publish", (actor) => {
+        const entry = find(id);
+        assertNotStale(entry, loadedVersion, "公開");
+        commit(publishEntry(entry, contextOf(actor)));
+        return find(id);
+      }),
+
+    unpublish: (token: SessionToken, id: string): Entry =>
+      authorize(token, "entry.unpublish", (actor) => {
+        commit(unpublishEntry(find(id), contextOf(actor)));
         return find(id);
       }),
 
@@ -106,8 +123,8 @@ export function entryService({ store, clock, authorize }: ServiceContext) {
 
     /** 公開エンドポイントの応答本文。非公開と不存在は区別せず null を返す。 */
     publicOutput(slug: string): string | null {
-      const entry = store.entries.findBySlug(slug);
-      return entry?.published ? renderOutput(entry) : null;
+      const content = store.entries.findPublished(slug);
+      return content && renderOutput(content);
     },
   };
 }

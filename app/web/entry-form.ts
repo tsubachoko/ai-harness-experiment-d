@@ -7,7 +7,6 @@ export function readEntryInput(form: FormData): EntryInput {
     slug: field(form, "slug"),
     description: field(form, "description"),
     body: field(form, "body"),
-    published: booleanField(form, "published"),
     outputFormat: field(form, "outputFormat"),
     outputEnvelope: booleanField(form, "outputEnvelope"),
   };

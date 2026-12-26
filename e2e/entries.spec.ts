@@ -1,13 +1,25 @@
-import { answerDialog, createEntry, fillEntry, openEntry, row, saveEntry } from "./support/actions.ts";
+import {
+  answerDialog,
+  createEntry,
+  fillEntry,
+  openEntry,
+  publicState,
+  publishEntry,
+  row,
+  saveEntry,
+  unpublishEntry,
+} from "./support/actions.ts";
 import { expect, test } from "./support/fixtures.ts";
 
 test("F-ENTRY-1 作成: 初期値は非公開・pretty・エンベロープなしで、version は 1", async ({ openAs }) => {
   const page = await openAs("editor");
   await page.getByTestId("entry-new").click();
-  await expect(page.getByTestId("entry-publish")).not.toBeChecked();
+  // 公開は、作成した後に行う操作（旧仕様の公開 ON/OFF は廃止）
+  await expect(page.getByTestId("entry-publish")).toHaveCount(0);
   await expect(page.getByTestId("output-format")).toHaveValue("pretty");
   await expect(page.getByTestId("output-envelope")).not.toBeChecked();
   await createEntry(page, "first", { description: "説明" });
+  await publicState(page).toHaveAttribute("data-state", "unpublished");
   await expect(page.getByRole("definition").filter({ hasText: /^1$/ })).toBeVisible();
   await openEntry(page, "first");
   await expect(page.getByTestId("entry-description")).toHaveValue("説明");
@@ -27,11 +39,11 @@ test("F-ENTRY-1 作成: 制約違反は項目ごとに理由を示し、入力�
   await expect(error).toBeFocused();
   await expect(page.getByTestId("entry-name")).toHaveAccessibleDescription(/名前を入力/);
 
-  await saveEntry(page, { name: "名前", slug: "Bad Slug", body: '{\n  "a": }', publish: true });
+  await saveEntry(page, { name: "名前", slug: "Bad Slug", body: '{\n  "a": }', envelope: true });
   await expect(error).toContainText("slug は半角の英小文字");
   await expect(error).toContainText("2 行 8 列");
   await expect(page.getByTestId("entry-body")).toHaveValue('{\n  "a": }');
-  await expect(page.getByTestId("entry-publish")).toBeChecked();
+  await expect(page.getByTestId("output-envelope")).toBeChecked();
 
   await saveEntry(page, { slug: "taken", body: `"${"x".repeat(1024 * 1024)}"` });
   await expect(error).toContainText("他のエントリが使用");
@@ -42,7 +54,7 @@ test("F-ENTRY-1 作成: 制約違反は項目ごとに理由を示し、入力�
   await expect(error).toHaveCount(0);
 });
 
-test("F-ENTRY-2 F-ENTRY-6 編集: 全属性を変更でき、公開エンドポイントへすぐ反映される", async ({
+test("F-ENTRY-2 F-ENTRY-6 編集: 全属性を変更でき、本文以外は公開エンドポイントへすぐ反映される", async ({
   openAs,
   request,
 }) => {
@@ -50,6 +62,7 @@ test("F-ENTRY-2 F-ENTRY-6 編集: 全属性を変更でき、公開エンドポ�
   await createEntry(page, "before");
   await createEntry(page, "other");
   await openEntry(page, "before");
+  await publishEntry(page);
   await saveEntry(page, { slug: "other" });
   await expect(page.getByTestId("message-error")).toContainText("他のエントリが使用");
 
@@ -58,21 +71,17 @@ test("F-ENTRY-2 F-ENTRY-6 編集: 全属性を変更でき、公開エンドポ�
     slug: "after",
     description: "新しい説明",
     body: '{"value": 2}',
-    publish: true,
     format: "minified",
     envelope: true,
   });
   await expect(page.getByTestId("message-success")).toContainText("バージョン 2");
   expect((await request.get("/api/public/before")).status()).toBe(404);
   const wrapped = await (await request.get("/api/public/after")).text();
-  expect(wrapped).toMatch(/^\{"slug":"after","version":2,"updatedAt":"[^"]+","data":\{"value":2\}\}$/);
+  expect(wrapped).toMatch(/^\{"slug":"after","version":1,"updatedAt":"[^"]+","data":\{"value":1\}\}$/);
 
   await saveEntry(page, { envelope: false });
   await expect(page.getByTestId("message-success")).toContainText("バージョン 3");
-  expect(await (await request.get("/api/public/after")).text()).toBe('{"value":2}');
-  await saveEntry(page, { publish: false });
-  await expect(page.getByTestId("message-success")).toContainText("バージョン 4");
-  expect((await request.get("/api/public/after")).status()).toBe(404);
+  expect(await (await request.get("/api/public/after")).text()).toBe('{"value":1}');
 });
 
 test("F-ENTRY-3 競合: 後からの保存は何度試しても拒否し、入力を残し、読み込み直せば保存できる", async ({
@@ -111,7 +120,8 @@ test("F-ENTRY-4 F-ENTRY-5 削除: 確認を挟み、公開と一覧から消え�
   request,
 }) => {
   const page = await openAs("editor");
-  await createEntry(page, "gone", { publish: true });
+  await createEntry(page, "gone");
+  await publishEntry(page);
   let dialog = answerDialog(page, false);
   await page.getByTestId("entry-delete").click();
   expect(await dialog).toContain("削除します");
@@ -133,16 +143,88 @@ test("F-ENTRY-4 F-ENTRY-5 削除: 確認を挟み、公開と一覧から消え�
   await createEntry(page, "gone");
 });
 
+test("F-PUB-1〜3 F-PUB-7 公開した内容だけを配信し、状態と結果を示し、履歴に残す", async ({
+  openAs,
+  request,
+}) => {
+  const page = await openAs("editor");
+  const output = async () => (await request.get("/api/public/doc")).text();
+  await createEntry(page, "doc", { body: '"初版"' });
+  expect((await request.get("/api/public/doc")).status()).toBe(404);
+
+  await publishEntry(page);
+  await publicState(page).toHaveAttribute("data-state", "published");
+  expect(await output()).toBe('"初版"');
+
+  await saveEntry(page, { body: '"第 2 版"' });
+  await publicState(page).toHaveAttribute("data-state", "stale");
+  await expect(page.getByTestId("entry-body")).toHaveValue('"第 2 版"');
+  expect(await output()).toBe('"初版"');
+
+  // 保存していない入力は公開されず、入力は残る
+  await fillEntry(page, { body: '"書きかけ"' });
+  await publishEntry(page);
+  await expect(page.getByTestId("message-success")).toContainText("バージョン 2 を公開しました");
+  await publicState(page).toHaveAttribute("data-state", "published");
+  await expect(page.getByTestId("entry-body")).toHaveValue('"書きかけ"');
+  expect(await output()).toBe('"第 2 版"');
+
+  await unpublishEntry(page);
+  await publicState(page).toHaveAttribute("data-state", "unpublished");
+  await expect(page.getByTestId("entry-unpublish")).toHaveCount(0);
+  expect((await request.get("/api/public/doc")).status()).toBe(404);
+
+  await page.getByTestId("entry-history").click();
+  const rows = page.getByTestId("history-row");
+  await expect(rows.nth(0)).toContainText("非公開 v2");
+  await expect(rows.nth(1)).toContainText("公開 v2");
+  await rows.nth(1).getByRole("link", { name: "詳細" }).click();
+  await expect(page.getByRole("row", { name: /公開版のバージョン/ }).getByRole("cell")).toHaveText([
+    "1",
+    "2",
+  ]);
+});
+
+test("F-PUB-4 競合: 画面を開いた後に更新された内容は、何度試しても公開できず、読み込み直せば公開できる", async ({
+  openAs,
+  request,
+}) => {
+  const [first, second] = await Promise.all([openAs("editor"), openAs("admin")]);
+  await createEntry(first, "shared");
+  await publishEntry(first);
+  await openEntry(second, "shared");
+  await saveEntry(first, { body: '"見ていない内容"' });
+  await expect(first.getByTestId("message-success")).toContainText("バージョン 2");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await second.getByTestId("entry-publish").click();
+    await expect(second.getByTestId("message-error")).toContainText("競合したため公開していません");
+  }
+  expect(await (await request.get("/api/public/shared")).json()).toEqual({ value: 1 });
+  await second.getByRole("link", { name: "最新の内容を読み込む" }).click();
+  await expect(second.getByTestId("entry-body")).toHaveValue('"見ていない内容"');
+  await publishEntry(second);
+  expect(await (await request.get("/api/public/shared")).json()).toBe("見ていない内容");
+});
+
 test("F-ENTRY-7 viewer は内容を閲覧できるが、変更する操作は表示されない", async ({ openAs }) => {
   const editor = await openAs("editor");
   await createEntry(editor, "readable", { format: "minified" });
+  await publishEntry(editor);
   const page = await openAs("viewer");
   await expect(page.getByTestId("entry-new")).toHaveCount(0);
   await openEntry(page, "readable");
   await expect(page.getByTestId("entry-body")).toHaveValue('{"value":1}');
   await expect(page.getByTestId("entry-body")).not.toBeEditable();
+  await publicState(page).toHaveAttribute("data-state", "published");
   await expect(page.getByText("minified（空白なし）")).toBeVisible();
-  for (const id of ["entry-save", "entry-delete", "entry-publish", "output-format", "output-envelope"]) {
+  for (const id of [
+    "entry-save",
+    "entry-delete",
+    "entry-publish",
+    "entry-unpublish",
+    "output-format",
+    "output-envelope",
+  ]) {
     await expect(page.getByTestId(id)).toHaveCount(0);
   }
   await page.goto("/entries/new");
@@ -155,7 +237,8 @@ test("4.2 公開エンドポイント: 出力形式 × エンベロープの 4 �
   request,
 }) => {
   const page = await openAs("editor");
-  await createEntry(page, "output", { body: '{"b":[1,{}],"a":"あ"}', publish: true });
+  await createEntry(page, "output", { body: '{"b":[1,{}],"a":"あ"}' });
+  await publishEntry(page);
   const data = { b: [1, {}], a: "あ" };
   let version = 1;
   for (const format of ["pretty", "minified"] as const) {
@@ -167,7 +250,8 @@ test("4.2 公開エンドポイント: 出力形式 × エンベロープの 4 �
       expect(response.headers()["content-type"]).toContain("application/json");
       const text = await response.text();
       const { updatedAt } = envelope ? JSON.parse(text) : { updatedAt: "" };
-      const expected = envelope ? { slug: "output", version, updatedAt, data } : data;
+      // エンベロープの version は公開版のもので、設定を保存しても変わらない
+      const expected = envelope ? { slug: "output", version: 1, updatedAt, data } : data;
       expect(text).toBe(JSON.stringify(expected, null, format === "pretty" ? 2 : 0));
     }
   }

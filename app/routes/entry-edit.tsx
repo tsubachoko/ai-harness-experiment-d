@@ -5,6 +5,7 @@ import { ConfirmForm } from "../ui/confirm-form.tsx";
 import { EntryForm } from "../ui/entry-form.tsx";
 import { FIELD_LABELS, OUTPUT_FORMAT_LABELS } from "../ui/labels.ts";
 import { Message } from "../ui/message.tsx";
+import { PublicationSection } from "../ui/publication-section.tsx";
 import { Time } from "../ui/time.tsx";
 import { useCurrentRole } from "../ui/use-current-user.ts";
 import { readEntryInput, submittedEntry } from "../web/entry-form.ts";
@@ -30,10 +31,23 @@ export const shouldRevalidate: ShouldRevalidateFunction = ({ actionStatus, defau
 
 export async function action({ request, url, params }: Route.ActionArgs) {
   const form = await readForm(request);
-  if (textField(form, "intent") === "delete") {
+  const intent = textField(form, "intent");
+  if (intent === "delete") {
     return submit({ request, url }, null, (cms, token) => {
       const entry = cms.entries.remove(token, params.id);
       return redirectWithMessage("/entries", `「${entry.name}」を削除しました`);
+    });
+  }
+  if (intent === "publish") {
+    return submit({ request, url }, null, (cms, token) => {
+      const entry = cms.entries.publish(token, params.id, loadedVersion(form));
+      return redirectWithMessage(`/entries/${entry.id}`, `バージョン ${entry.version} を公開しました`);
+    });
+  }
+  if (intent === "unpublish") {
+    return submit({ request, url }, null, (cms, token) => {
+      const entry = cms.entries.unpublish(token, params.id);
+      return redirectWithMessage(`/entries/${entry.id}`, `「${entry.name}」を非公開にしました`);
     });
   }
   const input = readEntryInput(form);
@@ -64,6 +78,7 @@ export default function EntryEdit({ loaderData, actionData }: Route.ComponentPro
         </p>
       )}
       <EntryFacts entry={entry} showSettings={readOnly} />
+      <PublicationSection entry={entry} canPublish={can(role, "entry.publish")} />
       <EntryForm
         key={entry.version}
         values={values}
@@ -77,20 +92,10 @@ export default function EntryEdit({ loaderData, actionData }: Route.ComponentPro
 }
 
 function EntryFacts({ entry, showSettings }: { entry: Entry; showSettings: boolean }) {
-  const publicPath = `/api/public/${entry.slug}`;
   return (
     <dl className="facts">
-      <dt>公開状態</dt>
-      <dd>
-        <span className={entry.published ? "badge on" : "badge"}>{entry.published ? "公開" : "非公開"}</span>{" "}
-        {entry.published ? (
-          <a href={publicPath} target="_blank" rel="noreferrer">
-            {publicPath}
-          </a>
-        ) : (
-          <span className="note">{publicPath}（公開すると取得できます）</span>
-        )}
-      </dd>
+      <dt>{FIELD_LABELS.owner}</dt>
+      <dd>{entry.owner}</dd>
       {showSettings && (
         <>
           <dt>{FIELD_LABELS.outputFormat}</dt>
