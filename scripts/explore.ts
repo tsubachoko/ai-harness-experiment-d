@@ -36,9 +36,24 @@ function findHeadlessShell(): string | undefined {
 }
 const HEADLESS_SHELL = findHeadlessShell();
 
-type Summary = { states: number; clicks: number; received: number; screens: Set<string> };
+type Summary = {
+  states: number;
+  clicks: number;
+  received: number;
+  screens: Set<string>;
+  /** 変更する操作と、その回数 */
+  changes: Record<string, number>;
+};
+const CHANGES = [
+  "entry-save",
+  "entry-publish",
+  "entry-unpublish",
+  "entry-delete",
+  "history-restore",
+  "user-save",
+];
 
-/** 探索が仕事をしたかを見るため、記録から状態の数、クリックが届いた数、訪れた画面を数える */
+/** 探索が仕事をしたかを見るため、記録から状態の数、クリックが届いた数、訪れた画面、変更の操作を数える */
 async function summarize(file: string): Promise<Summary> {
   const { stdout } = await run("npx", ["bombadil", "trace", file, "--json"], OPTIONS);
   const states = stdout
@@ -46,9 +61,10 @@ async function summarize(file: string): Promise<Summary> {
     .filter(Boolean)
     .flatMap((line) => JSON.parse(line).metadata ?? []);
   const clicks = states.filter((state) => state.action?.Click);
-  const received = clicks.filter((state) =>
-    state.snapshots.some((s: { name: string; value: unknown[] }) => s.name === "received" && s.value.length),
-  );
+  const receivedBy = (state: { snapshots: { name: string; value: string[] }[] }): string[] =>
+    state.snapshots.find((s) => s.name === "received")?.value ?? [];
+  const received = clicks.filter((state) => receivedBy(state).length > 0);
+  const targets = states.flatMap(receivedBy);
   const screens = states.map((state) =>
     new URL(state.state.url).pathname.replace(/[0-9a-f-]{36}|\d+$/, ":id"),
   );
@@ -57,6 +73,7 @@ async function summarize(file: string): Promise<Summary> {
     clicks: clicks.length,
     received: received.length,
     screens: new Set(screens),
+    changes: Object.fromEntries(CHANGES.map((id) => [id, targets.filter((t) => t === id).length])),
   };
 }
 
@@ -90,11 +107,14 @@ async function explore(role: Role): Promise<boolean> {
   if (violations.length > 0) failure += `\n保存されたデータの不変条件の違反:\n${violations.join("\n")}`;
   removeDataDir(dataDir);
   if (app.stderr()) failure += `\nサーバーのエラー:\n${app.stderr()}`;
-  const { states, clicks, received, screens } = await summarize(file);
+  const { states, clicks, received, screens, changes } = await summarize(file);
   if (received < clicks * MIN_RECEIVED_RATIO) failure += "\nクリックがページに届かず、探索が成立していない";
   console.log(
     `[${role}] ${failure ? "失敗" : "違反なし"}: ${states} 状態、` +
-      `届いたクリック ${received}/${clicks}、画面: ${[...screens].sort().join(" ")}`,
+      `届いたクリック ${received}/${clicks}、画面: ${[...screens].sort().join(" ")}、` +
+      `変更: ${Object.entries(changes)
+        .map(([id, count]) => `${id} ${count}`)
+        .join("、")}`,
   );
   if (failure) console.error(failure);
   return failure === "";

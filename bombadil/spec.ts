@@ -29,9 +29,10 @@ const onLogin = has("login-submit");
 const errorText = textOf("message-error");
 const successText = textOf("message-success");
 const hasUserNav = has("nav-users");
-const role = extract(
-  (state) => /（(\w+)）/.exec(state.document.querySelector(".account")?.textContent ?? "")?.[1] ?? "",
-);
+const account = extract((state) => {
+  const shown = /(\w+)（(\w+)）/.exec(state.document.querySelector(".account")?.textContent ?? "");
+  return { username: shown?.[1] ?? "", role: shown?.[2] ?? "" };
+});
 const heading = extract((state) => state.document.querySelector("h1")?.textContent ?? "");
 const busy = extract((state) => state.document.querySelector('main[aria-busy="true"]') !== null);
 /**
@@ -55,13 +56,17 @@ const received = extract((state) => {
   return page.receivedClicks.splice(0);
 });
 const clicked = (...ids: string[]) => now(() => received.current.some((id) => ids.includes(id)));
-const editControls = extract(
-  (state) =>
-    state.document.querySelectorAll(
-      ["entry-new", "entry-save", "entry-delete", "entry-publish", "history-restore", "nav-users"]
-        .map((id) => `[data-testid="${id}"]`)
-        .join(","),
-    ).length,
+const shownControls = extract((state) =>
+  [
+    "entry-new",
+    "entry-save",
+    "entry-delete",
+    "entry-publish",
+    "entry-unpublish",
+    "entry-owner",
+    "history-restore",
+    "nav-users",
+  ].filter((id) => state.document.querySelector(`[data-testid="${id}"]`) !== null),
 );
 
 /** 画面が描画されていて、次の操作ができる */
@@ -76,19 +81,35 @@ export const errorsAreRecoverable = always(
 );
 
 /** F-ENTRY-7: viewer の画面には変更する操作がない */
-export const viewerHasNoEditControls = always(() => role.current !== "viewer" || editControls.current === 0);
+export const viewerHasNoEditControls = always(
+  () => account.current.role !== "viewer" || shownControls.current.length === 0,
+);
+
+/** 編集画面に示した担当者 */
+const shownOwner = extract((state) => {
+  const facts = Array.from(state.document.querySelectorAll(".facts dt"));
+  return facts.find((term) => term.textContent === "担当者")?.nextElementSibling?.textContent ?? "";
+});
+
+/** F-OWN-2・3: 担当者でない editor の編集画面には変更する操作がなく、担当者を選べるのは admin だけ */
+export const onlyOwnersSeeEditControls = always(() => {
+  const { username, role } = account.current;
+  if (role !== "admin" && shownControls.current.includes("entry-owner")) return false;
+  const others = role === "editor" && shownOwner.current !== "" && shownOwner.current !== username;
+  return !others || shownControls.current.length === (shownControls.current.includes("entry-new") ? 1 : 0);
+});
 
 /** F-USER-4: ユーザー管理への導線は admin にだけある */
-export const onlyAdminSeesUsers = always(() => !hasUserNav.current || role.current === "admin");
+export const onlyAdminSeesUsers = always(() => !hasUserNav.current || account.current.role === "admin");
 
 /** F-AUTH-4: ログアウトするとログイン画面になる */
 export const logoutLeadsToLogin = always(
   clicked("logout").implies(eventually(() => onLogin.current).within(10, "seconds")),
 );
 
-/** N-5: 保存と削除は、必ず結果を画面に示す */
+/** N-5: 変更の操作は、必ず結果を画面に示す */
 export const changesReportResult = always(
-  clicked("entry-save", "entry-delete", "user-save").implies(
+  clicked("entry-save", "entry-delete", "entry-publish", "entry-unpublish", "user-save").implies(
     eventually(() => errorText.current !== "" || successText.current !== "").within(10, "seconds"),
   ),
 );
@@ -102,6 +123,13 @@ const list = extract((state) => ({
   slugs: Array.from(state.document.querySelectorAll('[data-testid="entry-row"]')).map(
     (row) => row.getAttribute("data-slug") ?? "",
   ),
+  states: Array.from(state.document.querySelectorAll('[data-testid="entry-row"]')).map(
+    (row) => row.getAttribute("data-state") ?? "",
+  ),
+  owners: Array.from(state.document.querySelectorAll('[data-testid="entry-row"]')).map(
+    (row) => row.getAttribute("data-owner") ?? "",
+  ),
+  params: Object.fromEntries(new URLSearchParams(state.window.location.search)),
 }));
 
 /** F-LIST-1: 表示した件数と行の数が一致する */
@@ -116,23 +144,45 @@ export const slugsAreValidAndUnique = always(
     new Set(list.current.slugs).size === list.current.slugs.length,
 );
 
-const versions = extract(
-  (state) =>
-    ({
-      message: /バージョン (\d+) として/.exec(
-        state.document.querySelector('[data-testid="message-success"]')?.textContent ?? "",
-      )?.[1],
-      shown: (state.document.querySelector('input[name="version"]') as HTMLInputElement | null)?.value,
-    }) as { message: string; shown: string },
+/** F-LIST-1・3 F-OWN-1・6: どの行も公開状態と担当者を持ち、絞り込みの条件を満たす */
+export const rowsMatchFilters = always(() => {
+  const { states, owners, params } = list.current;
+  const wanted = ["published", "unpublished", "stale"];
+  return (
+    states.every(
+      (s) => wanted.includes(s) && (!wanted.includes(params.status ?? "") || s === params.status),
+    ) && owners.every((owner) => owner !== "" && (params.mine !== "1" || owner === account.current.username))
+  );
+});
+
+/** 編集画面に示した公開状態と、その画面のエントリについての成功の知らせ（移った先に別のエントリの結果が出ることもある） */
+const publication = extract((state) => {
+  const message = state.document.querySelector('[data-testid="message-success"]')?.textContent ?? "";
+  const section = state.document.querySelector(".publication");
+  const slug = /\/api\/public\/([a-z0-9-]+)/.exec(section?.textContent ?? "")?.[1];
+  return {
+    message: message.includes(`（${slug}）`) ? message : "",
+    state: section?.querySelector('[data-testid="entry-public-state"]')?.getAttribute("data-state") ?? "",
+  };
+});
+
+/** F-PUB-1・2: 公開と非公開の結果が、示した公開状態と一致する */
+export const publicationMatchesMessage = always(() => {
+  const { message, state } = publication.current;
+  if (state === "") return true;
+  if (/のバージョン \d+ を公開しました$/.test(message)) return state === "published";
+  return !message.endsWith("を非公開にしました") || state === "unpublished";
+});
+
+const formVersion = extract(
+  (state) => (state.document.querySelector('input[name="version"]') as HTMLInputElement | null)?.value ?? "",
 );
 
 /** 4.1: 保存の結果に示した version と、フォームが持つ version が一致する */
-export const savedVersionIsLoaded = always(
-  () =>
-    !versions.current.message ||
-    !versions.current.shown ||
-    versions.current.message === versions.current.shown,
-);
+export const savedVersionIsLoaded = always(() => {
+  const saved = /バージョン (\d+) として保存しました$/.exec(publication.current.message)?.[1];
+  return !saved || saved === formVersion.current;
+});
 
 const focused = extract((state) => state.document.activeElement?.getAttribute("data-testid") ?? "");
 const path = extract((state) => state.window.location.pathname);
@@ -172,6 +222,16 @@ const saveEntry = actions(() => [
   fillAndSave("explore-c", "{"),
 ]).when(has("entry-save"));
 
+/** 編集画面のボタンは、画面の外にあると無作為なクリックの対象にならないので、直接押す */
+const press = registerCustomAction("press", async (document, _window, id: string) => {
+  document.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)?.click();
+});
+const changeEntry = actions(() =>
+  ["entry-publish", "entry-unpublish", "entry-delete"]
+    .filter((id) => shownControls.current.includes(id))
+    .map((id) => press(id)),
+);
+
 /** 無作為な文字列だけでは保存まで進まないので、項目に合う形の値も混ぜる */
 const PLAUSIBLE: Record<string, string> = {
   "entry-name": "[A-Za-zあ-ん0-9 <>&]{1,20}",
@@ -198,4 +258,5 @@ export const explore = weighted([
   [2, waitOnce],
   [30, login],
   [15, saveEntry],
+  [10, changeEntry],
 ]);
