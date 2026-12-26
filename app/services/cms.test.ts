@@ -156,14 +156,14 @@ describe("エントリ", () => {
     const first = create("a", { body: '{"x":1}', outputFormat: "minified" });
     expect(cms.entries.publicOutput("a")).toBeNull();
     publish(first);
-    expect(cms.entries.publicOutput("a")).toBe('{"x":1}');
+    expect(cms.entries.publicOutput("a")?.body).toBe('{"x":1}');
     const second = update(first, { body: '{"x":2}', outputEnvelope: true });
     expect(second).toMatchObject({ version: 2, publishedVersion: 1 });
-    expect(cms.entries.publicOutput("a")).toBe(
+    expect(cms.entries.publicOutput("a")?.body).toBe(
       `{"slug":"a","version":1,"updatedAt":"${first.updatedAt}","data":{"x":1}}`,
     );
     publish(second);
-    expect(cms.entries.publicOutput("a")).toBe(
+    expect(cms.entries.publicOutput("a")?.body).toBe(
       `{"slug":"a","version":2,"updatedAt":"${second.updatedAt}","data":{"x":2}}`,
     );
     cms.entries.unpublish(tokens.editor, first.id);
@@ -171,12 +171,51 @@ describe("エントリ", () => {
     expect(cms.entries.publicOutput("none")).toBeNull();
   });
 
+  it("ETag は、応答本文が変わるときと公開版を更新したときに必ず変わり、それ以外では変わらない（F-API-1・4）", () => {
+    const etag = () => cms.entries.publicOutput("a")?.etag;
+    let entry = create("a", { body: "1", outputFormat: "minified" });
+    const edit = (more: EntryInput) => {
+      entry = update(entry, more);
+    };
+    publish(entry);
+    const seen = [etag()];
+    expect(seen[0]).toMatch(/^"[\w-]+"$/);
+    edit({ body: "2" });
+    edit({ body: "1", description: "説明" });
+    expect(etag()).toBe(seen[0]);
+
+    const changes = [
+      () => publish(entry), // 本文は同じで、公開版だけが新しい
+      () => edit({ outputEnvelope: true }),
+      () => edit({ outputFormat: "pretty" }),
+      () => edit({ outputEnvelope: false }),
+      () => {
+        edit({ body: "2" });
+        publish(entry);
+      },
+    ];
+    for (const change of changes) {
+      change();
+      seen.push(etag());
+    }
+    // 削除して同じ slug・本文・version で作り直しても、別のエントリの公開版
+    cms.entries.remove(tokens.editor, entry.id);
+    for (let i = 0; i < 2; i++) {
+      entry = create("a", { body: "1", outputFormat: "minified" });
+      publish(entry);
+      seen.push(etag());
+      cms.entries.remove(tokens.editor, entry.id);
+      expect(etag()).toBeUndefined();
+    }
+    expect(new Set(seen).size).toBe(seen.length);
+  });
+
   it("slug の変更はすぐに公開 URL へ反映される", () => {
     const entry = create("a", { body: "1" });
     publish(entry);
     update(entry, { slug: "b", body: "2" });
     expect(cms.entries.publicOutput("a")).toBeNull();
-    expect(cms.entries.publicOutput("b")).toBe("1");
+    expect(cms.entries.publicOutput("b")?.body).toBe("1");
   });
 
   it("見ていない version の公開を拒否し、公開版も履歴も変えない（F-PUB-4）", () => {
@@ -184,7 +223,7 @@ describe("エントリ", () => {
     publish(entry);
     update(entry, { body: "2" });
     expect(() => publish(entry)).toThrow("競合したため公開していません");
-    expect(cms.entries.publicOutput("a")).toBe("1");
+    expect(cms.entries.publicOutput("a")?.body).toBe("1");
     expect(historyOf(entry).map((r) => r.operation)).toEqual(["update", "publish", "create"]);
   });
 
@@ -193,7 +232,7 @@ describe("エントリ", () => {
     publish(update(entry, { body: "2" }));
     const restored = cms.entries.restore(tokens.editor, recordId(entry, 2));
     expect(restored).toMatchObject({ body: "1", version: 3, publishedVersion: 2 });
-    expect(cms.entries.publicOutput("a")).toBe("2");
+    expect(cms.entries.publicOutput("a")?.body).toBe("2");
   });
 
   it("一覧は更新日時の新しい順", () => {

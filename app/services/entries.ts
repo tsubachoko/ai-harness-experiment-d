@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { hash, randomUUID } from "node:crypto";
 import { canOperateEntry, canOwnEntries, type Operation } from "../domain/authorization.ts";
 import {
   attributesOf,
@@ -28,6 +28,8 @@ import { assertCan, type ServiceContext, type SessionToken } from "./context.ts"
 
 /** mine なら、操作者が担当するエントリだけにする（F-OWN-6） */
 export type EntryQuery = Omit<EntryListFilter, "owner"> & { mine: boolean };
+
+export type PublicOutput = { body: string; etag: string };
 
 export function entryService({ store, clock, authorize }: ServiceContext) {
   /** 状態と履歴を必ず一緒に書く（DI-3）。トランザクションの中で呼ぶ。 */
@@ -184,10 +186,15 @@ export function entryService({ store, clock, authorize }: ServiceContext) {
         return find(id);
       }),
 
-    /** 公開エンドポイントの応答本文。非公開と不存在は区別せず null を返す。 */
-    publicOutput(slug: string): string | null {
+    /** 公開エンドポイントの応答本文と ETag。非公開と不存在は区別せず null を返す。 */
+    publicOutput(slug: string): PublicOutput | null {
       const content = store.entries.findPublished(slug);
-      return content && renderOutput(content);
+      if (!content) return null;
+      const body = renderOutput(content);
+      // 応答本文がたまたま同じでも、公開版や出力形式が変われば古い ETag を無効にする（F-API-1、F-API-4）
+      const source = [content.id, content.version, content.outputFormat, body].join(" ");
+      const etag = `"${hash("sha256", source, "base64url")}"`;
+      return { body, etag };
     },
   };
 }

@@ -257,6 +257,57 @@ test("4.2 公開エンドポイント: 出力形式 × エンベロープの 4 �
   }
 });
 
+test("F-API-1〜4 条件付き取得: 一致すれば本文なしの 304、内容が変われば 200、公開していなければ 404", async ({
+  openAs,
+  request,
+}) => {
+  const page = await openAs("editor");
+  const get = async (ifNoneMatch?: string) => {
+    const headers = ifNoneMatch === undefined ? undefined : { "If-None-Match": ifNoneMatch };
+    const response = await request.get("/api/public/cached", { headers });
+    const { etag = "", "cache-control": cacheControl } = response.headers();
+    return { status: response.status(), etag, cacheControl, text: await response.text() };
+  };
+  const old: string[] = [];
+  /** 古い ETag では 200 と本文、今の ETag では 304 になる */
+  const expectChanged = async (text: string | RegExp) => {
+    const current = await get(old.join(", "));
+    expect(current).toMatchObject({ status: 200, etag: expect.stringMatching(/^"[\w-]+"$/) });
+    if (typeof text === "string") expect(current.text).toBe(text);
+    else expect(current.text).toMatch(text);
+    expect(old).not.toContain(current.etag);
+    // no-store だと、ブラウザーは応答を保存せず、条件付き取得もしない
+    expect(current.cacheControl).toBe("no-cache");
+    for (const value of [current.etag, `W/${current.etag}`, `"x", ${current.etag}`, "*"]) {
+      expect(await get(value)).toMatchObject({ status: 304, etag: current.etag, text: "" });
+    }
+    old.push(current.etag);
+  };
+  const saved = async (values: Parameters<typeof saveEntry>[1], version: number) => {
+    await saveEntry(page, values);
+    await expect(page.getByTestId("message-success")).toContainText(`バージョン ${version}`);
+  };
+
+  expect((await get("*")).status).toBe(404);
+  await createEntry(page, "cached", { body: "1" });
+  expect((await get("*")).status).toBe(404);
+  await publishEntry(page);
+  await expectChanged("1");
+  await saved({ body: "[2]" }, 2);
+  expect((await get(old[0])).status).toBe(304);
+  await publishEntry(page);
+  await expectChanged("[\n  2\n]");
+  await saved({ format: "minified" }, 3);
+  await expectChanged("[2]");
+  await saved({ envelope: true }, 4);
+  await expectChanged(/"version":2.*"data":\[2\]/);
+
+  await unpublishEntry(page);
+  for (const value of [...old, "*", undefined]) {
+    expect(await get(value)).toMatchObject({ status: 404, etag: "", text: '{"error":"Not Found"}' });
+  }
+});
+
 test("SE-2 HTML やスクリプトを含む値は文字として表示される", async ({ openAs }) => {
   const page = await openAs("editor");
   const attack = "<img src=x onerror=alert(1)>";
