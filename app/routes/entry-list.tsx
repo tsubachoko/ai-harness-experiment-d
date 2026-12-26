@@ -15,7 +15,11 @@ export const meta: Route.MetaFunction = () => [{ title: "エントリ一覧 | JS
 
 export async function loader({ request, url }: Route.LoaderArgs) {
   const params = url.searchParams;
-  const filter = { query: params.get("q") ?? "", status: parseStateFilter(params.get("status")) };
+  const filter = {
+    query: params.get("q") ?? "",
+    status: parseStateFilter(params.get("status")),
+    mine: params.get("mine") === "1",
+  };
   const result = await load({ request, url }, (cms, token) => cms.entries.list(token, filter));
   return withFlash(request, { ...result, filter });
 }
@@ -61,23 +65,24 @@ function EntryFilter({ filter }: { filter: Filter }) {
   const formRef = useRef<HTMLFormElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const submitted = useRef<string>(null);
-  const { query, status } = filter;
+  const { query, status, mine } = filter;
 
   // 自分の送信以外（ナビゲーションや「戻る」）で条件が変わったら、入力欄を合わせる。
   // 自分の送信のときは、続けて入力している文字を消さないよう触らない
   useEffect(() => {
     const form = formRef.current;
-    if (!form || submitted.current === JSON.stringify([query, status])) return;
+    if (!form || submitted.current === JSON.stringify([query, status, mine])) return;
     submitted.current = null;
     clearTimeout(timer.current);
     (form.elements.namedItem("q") as HTMLInputElement).value = query;
     (form.elements.namedItem("status") as HTMLSelectElement).value = status;
-  }, [query, status]);
+    (form.elements.namedItem("mine") as HTMLInputElement).checked = mine;
+  }, [query, status, mine]);
 
   const remember = (form: HTMLFormElement) => {
     clearTimeout(timer.current);
     const data = new FormData(form);
-    submitted.current = JSON.stringify([data.get("q"), data.get("status")]);
+    submitted.current = JSON.stringify([data.get("q"), data.get("status"), data.has("mine")]);
   };
   return (
     <Form
@@ -109,6 +114,10 @@ function EntryFilter({ filter }: { filter: Filter }) {
             </option>
           ))}
         </select>
+      </label>
+      <label className="inline">
+        <input type="checkbox" name="mine" value="1" defaultChecked={mine} data-testid="entry-mine" />
+        自分の担当のみ
       </label>
       <button type="submit">検索</button>
     </Form>

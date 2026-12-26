@@ -37,6 +37,7 @@ export function entryStorage(db: DatabaseSync) {
     `SELECT e.id, slug, output_format, output_envelope, p.version, p.saved_at, p.body
      FROM entries e JOIN published_versions p ON p.entry_id = e.id WHERE slug = ?`,
   );
+  const ownerById = db.prepare("SELECT owner FROM entries WHERE id = ?");
   const idBySlug = db.prepare("SELECT id FROM entries WHERE slug = ?");
   const save = db.prepare(
     `INSERT INTO entries (id, slug, name, description, owner, output_format, output_envelope,
@@ -63,6 +64,11 @@ export function entryStorage(db: DatabaseSync) {
     find(id: string): Entry | null {
       const row = byId.get(id);
       return row ? toEntry(row) : null;
+    },
+    /** 本文を読まずに、担当者だけを求める */
+    ownerOf(id: string): string | null {
+      const row = ownerById.get(id);
+      return row ? String(row.owner) : null;
     },
     /** 公開中のエントリの、公開エンドポイントが返す内容 */
     findPublished(slug: string): (PublishedContent & { id: string }) | null {

@@ -34,6 +34,9 @@ test("N-6 主要な画面に serious 以上のアクセシビリティ違反が�
     await page.goto(path);
     await audit(page, path);
   }
+  const other = await openAs("editor");
+  await other.goto(entryUrl);
+  await audit(other, "担当外の editor の閲覧");
   const viewer = await openAs("viewer");
   await viewer.goto(entryUrl);
   await audit(viewer, "閲覧");

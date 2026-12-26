@@ -90,6 +90,11 @@ export function unpublishEntry(entry: Entry, context: ChangeContext): EntryChang
   return change("unpublish", entry, { ...entry, publishedVersion: null }, context);
 }
 
+/** 担当者だけを変える。内容は変わらないので、version と更新日時は変えない（F-OWN-4）。 */
+export function changeOwner(entry: Entry, owner: string, context: ChangeContext): EntryChange {
+  return change("change-owner", entry, { ...entry, owner }, context);
+}
+
 export function deleteEntry(entry: Entry, context: ChangeContext): EntryChange {
   return change("delete", entry, null, context);
 }

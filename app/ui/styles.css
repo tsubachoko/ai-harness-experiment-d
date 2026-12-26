@@ -277,8 +277,14 @@ fieldset select {
   gap: 0.2rem;
   font-size: 0.9rem;
 }
-.filter input,
+.filter input:not([type="checkbox"]),
 .filter select {
+  height: 2.5rem;
+}
+.filter label.inline {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   height: 2.5rem;
 }
 .filter a {

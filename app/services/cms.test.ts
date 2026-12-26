@@ -24,7 +24,7 @@ async function start(dataDir = ":memory:") {
 beforeEach(() => start());
 afterEach(() => store.close());
 
-const ALL = { query: "", status: "all" } as const;
+const ALL = { query: "", status: "all", mine: false } as const;
 const input = (slug: string, more: EntryInput = {}): EntryInput => ({
   name: slug,
   slug,
@@ -100,6 +100,7 @@ describe("サーバー側の認可", () => {
     ["entries.unpublish", (t, e) => cms.entries.unpublish(t, e.id), EDITORS],
     ["entries.remove", (t, e) => cms.entries.remove(t, e.id), EDITORS],
     ["entries.restore", (t, e) => cms.entries.restore(t, recordId(e, 0)), EDITORS],
+    ["entries.ownerCandidates", (t) => cms.entries.ownerCandidates(t), ADMINS],
     ["history.search", (t) => cms.history.search(t, { page: 1 }), EVERYONE],
     ["history.ofEntry", (t, e) => cms.history.ofEntry(t, e.id, 1), EVERYONE],
     ["history.get", (t) => cms.history.get(t, 1), EVERYONE],
@@ -253,7 +254,7 @@ describe("エントリ", () => {
 
   it("どの操作列の後も、保存されたデータが不変条件を満たす（F-HIST-6、F-PUB-3）", () => {
     const step = fc.record({
-      kind: fc.constantFrom("create", "update", "remove", "restore", "publish", "unpublish"),
+      kind: fc.constantFrom("create", "update", "remove", "restore", "publish", "unpublish", "own"),
       pick: fc.nat(100),
       slug: fc.constantFrom("a", "b", "c"),
       body: fc.json(),
@@ -271,7 +272,10 @@ describe("エントリ", () => {
             } else if (target && kind === "remove") cms.entries.remove(tokens.editor, target.id);
             else if (target && kind === "publish")
               cms.entries.publish(tokens.editor, target.id, target.version);
-            else if (target && kind === "unpublish") cms.entries.unpublish(tokens.editor, target.id);
+            else if (target && kind === "own") {
+              const owner = ["admin", "editor"][pick % 2];
+              cms.entries.update(tokens.admin, target.id, { owner }, target.version);
+            } else if (target && kind === "unpublish") cms.entries.unpublish(tokens.editor, target.id);
             else if (target) {
               cms.entries.update(tokens.editor, target.id, { slug, body }, target.version);
             }
@@ -285,6 +289,143 @@ describe("エントリ", () => {
       }),
       { numRuns: 40 },
     );
+  });
+});
+
+describe("担当者（F-OWN-*）", () => {
+  const add = async (username: string, role: Role) => {
+    await cms.users.create(tokens.admin, { username, password: "password", role });
+    return cms.auth.login(username, "password");
+  };
+  const setOwner = (entry: Entry, owner: unknown, token = tokens.admin) =>
+    cms.entries.update(token, entry.id, { owner }, entry.version);
+  const changes: [string, (token: string, entry: Entry) => unknown][] = [
+    ["更新", (t, e) => cms.entries.update(t, e.id, { name: "x" }, e.version)],
+    ["公開", (t, e) => cms.entries.publish(t, e.id, e.version)],
+    ["非公開", (t, e) => cms.entries.unpublish(t, e.id)],
+    ["復元", (t, e) => cms.entries.restore(t, recordId(e, 0))],
+    ["削除", (t, e) => cms.entries.remove(t, e.id)],
+  ];
+
+  it.each(changes)(
+    "%s: 担当者の editor と admin だけができ、拒否したら何も変えない",
+    async (_, operation) => {
+      const other = await add("other", "editor");
+      const entry = create("a");
+      expect(entry.owner).toBe("editor");
+      expect(await outcome(() => operation(other, entry))).toBe("forbidden");
+      expect(() => operation(other, entry)).toThrow("担当者は editor さん");
+      expect(cms.entries.get(other, entry.id)).toEqual(entry);
+      expect(historyOf(entry)).toHaveLength(1);
+      expect(await outcome(() => operation(tokens.editor, entry))).toBe("ok");
+      expect(await outcome(() => operation(tokens.admin, create("b")))).toBe("ok");
+    },
+  );
+
+  it.each(changes)(
+    "%s: 担当を外れた editor、降格した担当者、無効の担当者はできず、admin はできる",
+    async (_, operation) => {
+      const other = await add("other", "editor");
+      const entry = create("a");
+      setOwner(entry, "other");
+      expect(await outcome(() => operation(tokens.editor, entry))).toBe("forbidden");
+      await cms.users.update(tokens.admin, "other", { role: "viewer" });
+      expect(await outcome(() => operation(other, entry))).toBe("forbidden");
+      await cms.users.update(tokens.admin, "other", { active: false });
+      expect(await outcome(() => operation(other, entry))).toBe("unauthenticated");
+      expect(cms.entries.get(tokens.viewer, entry.id).owner).toBe("other");
+      expect(await outcome(() => operation(tokens.admin, entry))).toBe("ok");
+    },
+  );
+
+  it("担当者だけの変更は version も更新日時も変えず、前後の担当者を履歴に残す", async () => {
+    await add("other", "editor");
+    const entry = create("a");
+    expect(setOwner(entry, "other")).toEqual({ ...entry, owner: "other" });
+    expect(historyOf(entry).map((r) => r.operation)).toEqual(["change-owner", "create"]);
+    expect(cms.history.get(tokens.viewer, recordId(entry, 0))).toMatchObject({
+      actor: "admin",
+      version: 1,
+      changes: { owner: { before: "editor", after: "other" } },
+    });
+  });
+
+  it("担当者と内容を一緒に変えると、両方を 1 度に保存する", async () => {
+    await add("other", "editor");
+    const entry = create("a");
+    const saved = cms.entries.update(tokens.admin, entry.id, { owner: "other", name: "新" }, 1);
+    expect(saved).toMatchObject({ owner: "other", name: "新", version: 2 });
+    expect(historyOf(entry).map((r) => r.operation)).toEqual(["update", "change-owner", "create"]);
+    // 内容の誤りがあれば、担当者も変えない
+    expect(() => cms.entries.update(tokens.admin, entry.id, { owner: "editor", name: "" }, 2)).toThrow();
+    expect(cms.entries.get(tokens.admin, entry.id)).toEqual(saved);
+  });
+
+  it("担当者にできるのは有効な editor と admin だけで、変えられるのは admin だけ", async () => {
+    await add("other", "editor");
+    await add("inactive", "editor");
+    await cms.users.update(tokens.admin, "inactive", { active: false });
+    const entry = create("a");
+    expect(cms.entries.ownerCandidates(tokens.admin)).toEqual(["admin", "editor", "other"]);
+    for (const owner of ["viewer", "inactive", "nobody", "", 1]) {
+      expect(() => setOwner(entry, owner)).toThrow("担当者にできません");
+    }
+    expect(await outcome(() => setOwner(entry, "other", tokens.editor))).toBe("forbidden");
+    expect(cms.entries.get(tokens.admin, entry.id)).toEqual(entry);
+  });
+
+  it("担当者が無効になっていても、admin は担当者をそのままに内容を保存でき、付け替えもできる", async () => {
+    await add("other", "editor");
+    const entry = create("a");
+    setOwner(entry, "other");
+    await cms.users.update(tokens.admin, "other", { active: false });
+    const saved = cms.entries.update(tokens.admin, entry.id, { owner: "other", name: "新" }, 1);
+    expect(saved).toMatchObject({ owner: "other", version: 2 });
+    expect(setOwner(saved, "editor").owner).toBe("editor");
+  });
+
+  it("削除済みのエントリは、削除時点の担当者と admin だけが、自分の担当として復元できる", async () => {
+    const other = await add("other", "editor");
+    const entry = create("a");
+    setOwner(entry, "other");
+    cms.entries.remove(tokens.admin, entry.id);
+    const restore = (token: string) => cms.entries.restore(token, recordId(entry, 2));
+    expect(await outcome(() => restore(tokens.editor))).toBe("forbidden");
+    expect(restore(other)).toMatchObject({ owner: "other", version: 2 });
+    cms.entries.remove(other, entry.id);
+    expect(cms.entries.restore(tokens.admin, recordId(entry, 0)).owner).toBe("admin");
+  });
+
+  it("履歴の一覧と詳細は、復元できる記録を利用者ごとに示す", async () => {
+    const other = await add("other", "editor");
+    const [mine, others, gone] = [create("mine"), create("others"), create("gone")];
+    setOwner(others, "other");
+    setOwner(gone, "other");
+    cms.entries.remove(tokens.admin, gone.id);
+    const restorable = (token: string) => {
+      const { records } = cms.history.search(token, { page: 1 });
+      for (const { id, restorable } of records)
+        expect(cms.history.get(token, id).restorable).toBe(restorable);
+      return new Set(records.filter((r) => r.restorable).map((r) => r.targetLabel));
+    };
+    expect(restorable(tokens.editor)).toEqual(new Set(["mine"]));
+    expect(restorable(other)).toEqual(new Set(["others", "gone"]));
+    expect(restorable(tokens.admin)).toEqual(new Set(["mine", "others", "gone"]));
+    expect(restorable(tokens.viewer)).toEqual(new Set());
+    expect(cms.history.ofEntry(tokens.editor, mine.id, 1).records[0]?.restorable).toBe(true);
+  });
+
+  it("一覧を自分の担当だけに絞り込み、検索や公開状態と組み合わせられる", () => {
+    publish(create("a-1"));
+    create("a-2");
+    cms.entries.create(tokens.admin, input("a-3"));
+    const slugs = (token: string, filter: object) =>
+      cms.entries.list(token, { ...ALL, mine: true, ...filter }).entries.map((e) => e.slug);
+    expect(slugs(tokens.editor, {})).toEqual(["a-2", "a-1"]);
+    expect(slugs(tokens.editor, { status: "published" })).toEqual(["a-1"]);
+    expect(slugs(tokens.editor, { query: "2" })).toEqual(["a-2"]);
+    expect(slugs(tokens.admin, {})).toEqual(["a-3"]);
+    expect(slugs(tokens.viewer, {})).toEqual([]);
   });
 });
 

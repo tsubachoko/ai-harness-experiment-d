@@ -79,6 +79,11 @@ export function historyStorage(db: DatabaseSync) {
   const lastLabel = db.prepare(
     "SELECT target_label FROM history WHERE target_type = ? AND target_id = ? ORDER BY id DESC LIMIT 1",
   );
+  const lastOwner = db.prepare(
+    `SELECT coalesce(json_extract(changes, '$.owner.after'), json_extract(changes, '$.owner.before')) AS owner
+     FROM history WHERE target_type = 'entry' AND target_id = ? AND ',' || changed_fields || ',' LIKE '%,owner,%'
+     ORDER BY id DESC LIMIT 1`,
+  );
   const actors = db.prepare("SELECT DISTINCT actor FROM history ORDER BY actor");
 
   return {
@@ -109,6 +114,11 @@ export function historyStorage(db: DatabaseSync) {
     lastLabel(targetType: TargetType, targetId: string): string | null {
       const row = lastLabel.get(targetType, targetId);
       return row ? String(row.target_label) : null;
+    },
+    /** 最後に記録された担当者。削除済みのエントリでは、削除時点の担当者になる。 */
+    lastOwner(entryId: string): string | null {
+      const row = lastOwner.get(entryId);
+      return row ? String(row.owner) : null;
     },
     actors: (): string[] => actors.all().map((row) => String(row.actor)),
     count(filter: HistoryFilter): number {

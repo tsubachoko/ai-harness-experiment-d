@@ -4,6 +4,7 @@ import { attributesOf, type Entry, type EntryAttributes, NEW_ENTRY } from "./ent
 import {
   applyRecord,
   assertNotStale,
+  changeOwner,
   createEntry,
   deleteEntry,
   type EntryChange,
@@ -125,6 +126,7 @@ describe("エントリの状態遷移", () => {
 type Command =
   | { type: "update"; attributes: Partial<EntryAttributes> }
   | { type: "delete" | "publish" | "unpublish" }
+  | { type: "change-owner"; owner: string }
   | { type: "restore"; index: number };
 
 const commands = fc.array(
@@ -144,6 +146,7 @@ const commands = fc.array(
       ),
     }),
     fc.record({ type: fc.constantFrom("delete" as const, "publish" as const, "unpublish" as const) }),
+    fc.record({ type: fc.constant("change-owner" as const), owner: fc.constantFrom("user0", "user1") }),
     fc.record({ type: fc.constant("restore" as const), index: fc.nat(30) }),
   ),
   { maxLength: 30 },
@@ -156,9 +159,12 @@ function execute(t: Timeline, command: Command, step: number) {
     t.commit(restoreEntry(t.state(), t.state(point), context));
   } else if (t.entry && command.type === "update") {
     t.commit(updateEntry(t.entry, { ...attributesOf(t.entry), ...command.attributes }, context));
-  } else if (t.entry && command.type !== "update") {
-    const operations = { delete: deleteEntry, publish: publishEntry, unpublish: unpublishEntry };
-    t.commit(operations[command.type](t.entry, context));
+  } else if (t.entry && command.type === "change-owner") {
+    t.commit(changeOwner(t.entry, command.owner, context));
+  } else if (t.entry && command.type === "delete") {
+    t.commit(deleteEntry(t.entry, context));
+  } else if (t.entry) {
+    t.commit((command.type === "publish" ? publishEntry : unpublishEntry)(t.entry, context));
   }
 }
 

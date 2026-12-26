@@ -1,11 +1,9 @@
 import { Link } from "react-router";
-import { can } from "../domain/authorization.ts";
 import type { HistoryRecord } from "../domain/history.ts";
 import { RestoreButton } from "../ui/history-table.tsx";
 import { fieldLabel, OPERATION_LABELS, TARGET_TYPE_LABELS } from "../ui/labels.ts";
 import { Message } from "../ui/message.tsx";
 import { Time } from "../ui/time.tsx";
-import { useCurrentRole } from "../ui/use-current-user.ts";
 import { load, redirectWithMessage, submit } from "../web/respond.ts";
 import type { Route } from "./+types/history-detail";
 
@@ -29,7 +27,6 @@ export async function action({ request, url, params }: Route.ActionArgs) {
 }
 
 export default function HistoryDetail({ loaderData: { record }, actionData }: Route.ComponentProps) {
-  const role = useCurrentRole();
   return (
     <>
       <h1>変更履歴の詳細</h1>
@@ -39,7 +36,7 @@ export default function HistoryDetail({ loaderData: { record }, actionData }: Ro
       {record.targetType === "entry" && (
         <div className="actions">
           <Link to={`/entries/${record.targetId}/history`}>このエントリの変更履歴</Link>
-          {can(role, "entry.restore") && <RestoreButton record={record} />}
+          {record.restorable && <RestoreButton record={record} />}
         </div>
       )}
     </>

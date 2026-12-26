@@ -6,15 +6,20 @@ import { CheckboxField, SelectField, TextAreaField, TextField } from "./fields.t
 import { FIELD_LABELS, OUTPUT_FORMAT_LABELS } from "./labels.ts";
 import { SubmitButton } from "./submit-button.tsx";
 
+/** 担当者の選択。loaded は画面を開いた時点の担当者 */
+export type OwnerChoice = { loaded: string; candidates: string[] };
+
 type Props = {
-  values: Partial<EntryAttributes>;
+  values: Partial<EntryAttributes & { owner: string }>;
   /** 編集を始めた時点の version。新規作成ではなし */
   version?: string | number;
   errors?: FieldError[] | undefined;
   readOnly?: boolean;
+  /** 担当者を変えられるときだけ渡す */
+  owner?: OwnerChoice | null;
 };
 
-export function EntryForm({ values, version, errors, readOnly = false }: Props) {
+export function EntryForm({ values, version, errors, readOnly = false, owner = null }: Props) {
   return (
     <Form method="post" className="stack" noValidate>
       {version !== undefined && <input type="hidden" name="version" value={version} />}
@@ -62,12 +67,37 @@ export function EntryForm({ values, version, errors, readOnly = false }: Props) 
         errors={errors}
       />
       {!readOnly && <OutputSettings values={values} errors={errors} />}
+      {owner && <OwnerField key={owner.loaded} owner={owner} value={values.owner} errors={errors} />}
       {!readOnly && (
         <div>
           <SubmitButton testId="entry-save">保存</SubmitButton>
         </div>
       )}
     </Form>
+  );
+}
+
+function OwnerField({
+  owner,
+  value,
+  errors,
+}: { owner: OwnerChoice; value?: string | undefined } & Pick<Props, "errors">) {
+  const options = Object.fromEntries(owner.candidates.map((name) => [name, name]));
+  // 無効や viewer になった担当者は、選び直すまでそのまま残せる（F-OWN-5）
+  options[owner.loaded] ??= `${owner.loaded}（無効、または変更する権限がないユーザー）`;
+  return (
+    <>
+      <input type="hidden" name="loadedOwner" value={owner.loaded} />
+      <SelectField
+        label={FIELD_LABELS.owner}
+        name="owner"
+        testId="entry-owner"
+        hint="このエントリを変更できるのは、担当者と admin だけです。担当者だけの変更では、バージョンは増えません"
+        options={options}
+        defaultValue={value}
+        errors={errors}
+      />
+    </>
   );
 }
 

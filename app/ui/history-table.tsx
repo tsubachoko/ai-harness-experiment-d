@@ -1,16 +1,15 @@
 import { Link, useSearchParams } from "react-router";
-import type { HistorySummary } from "../domain/history.ts";
+import type { HistorySummary, Restorable } from "../domain/history.ts";
 import { ConfirmForm } from "./confirm-form.tsx";
 import { fieldLabel, OPERATION_LABELS, TARGET_TYPE_LABELS } from "./labels.ts";
 import { Time } from "./time.tsx";
 
 type Props = {
-  records: HistorySummary[];
-  canRestore: boolean;
+  records: (HistorySummary & Restorable)[];
   emptyText: string;
 };
 
-export function HistoryTable({ records, canRestore, emptyText }: Props) {
+export function HistoryTable({ records, emptyText }: Props) {
   return (
     <div data-testid="history-list" className="table-frame">
       {records.length === 0 ? (
@@ -30,7 +29,7 @@ export function HistoryTable({ records, canRestore, emptyText }: Props) {
           </thead>
           <tbody>
             {records.map((record) => (
-              <HistoryRow key={record.id} record={record} canRestore={canRestore} />
+              <HistoryRow key={record.id} record={record} />
             ))}
           </tbody>
         </table>
@@ -39,7 +38,7 @@ export function HistoryTable({ records, canRestore, emptyText }: Props) {
   );
 }
 
-function HistoryRow({ record, canRestore }: { record: HistorySummary; canRestore: boolean }) {
+function HistoryRow({ record }: { record: HistorySummary & Restorable }) {
   return (
     <tr data-testid="history-row">
       <td>
@@ -58,16 +57,16 @@ function HistoryRow({ record, canRestore }: { record: HistorySummary; canRestore
           <Link to={`/history/${record.id}`} aria-label={`詳細（履歴 ${record.id}）`}>
             詳細
           </Link>
-          {canRestore && record.targetType === "entry" && <RestoreButton record={record} />}
+          {record.restorable && <RestoreButton record={record} />}
         </div>
       </td>
     </tr>
   );
 }
 
-type Restorable = Pick<HistorySummary, "id" | "operation" | "version" | "targetLabel">;
+type RestorePoint = Pick<HistorySummary, "id" | "operation" | "version" | "targetLabel">;
 
-export function RestoreButton({ record }: { record: Restorable }) {
+export function RestoreButton({ record }: { record: RestorePoint }) {
   const point = record.operation === "delete" ? "削除直前" : "この時点";
   return (
     <ConfirmForm

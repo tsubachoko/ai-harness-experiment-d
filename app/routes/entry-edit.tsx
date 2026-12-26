@@ -1,5 +1,5 @@
 import { Link, type ShouldRevalidateFunction } from "react-router";
-import { can } from "../domain/authorization.ts";
+import { can, canOperateEntry } from "../domain/authorization.ts";
 import type { Entry } from "../domain/entry.ts";
 import { ConfirmForm } from "../ui/confirm-form.tsx";
 import { EntryForm } from "../ui/entry-form.tsx";
@@ -7,8 +7,8 @@ import { FIELD_LABELS, OUTPUT_FORMAT_LABELS } from "../ui/labels.ts";
 import { Message } from "../ui/message.tsx";
 import { PublicationSection } from "../ui/publication-section.tsx";
 import { Time } from "../ui/time.tsx";
-import { useCurrentRole } from "../ui/use-current-user.ts";
-import { readEntryInput, submittedEntry } from "../web/entry-form.ts";
+import { useCurrentUser } from "../ui/use-current-user.ts";
+import { readEntryUpdate, submittedEntry } from "../web/entry-form.ts";
 import { loadedVersion, readForm, textField } from "../web/form.ts";
 import { load, redirectWithMessage, submit, withFlash } from "../web/respond.ts";
 import type { Route } from "./+types/entry-edit";
@@ -18,8 +18,14 @@ export const meta: Route.MetaFunction = ({ loaderData }) => [
 ];
 
 export async function loader({ request, url, params }: Route.LoaderArgs) {
-  const entry = await load({ request, url }, (cms, token) => cms.entries.get(token, params.id));
-  return withFlash(request, { entry });
+  const content = await load({ request, url }, (cms, token) => {
+    const role = cms.auth.currentUser(token)?.role;
+    return {
+      entry: cms.entries.get(token, params.id),
+      ownerCandidates: role && can(role, "entry.change-owner") ? cms.entries.ownerCandidates(token) : null,
+    };
+  });
+  return withFlash(request, content);
 }
 
 /**
@@ -50,18 +56,23 @@ export async function action({ request, url, params }: Route.ActionArgs) {
       return redirectWithMessage(`/entries/${entry.id}`, `「${entry.name}」を非公開にしました`);
     });
   }
-  const input = readEntryInput(form);
+  const input = readEntryUpdate(form);
   const values = { ...submittedEntry(input), version: textField(form, "version") };
   return submit({ request, url }, values, (cms, token) => {
-    const entry = cms.entries.update(token, params.id, input, loadedVersion(form));
-    return redirectWithMessage(`/entries/${entry.id}`, `バージョン ${entry.version} として保存しました`);
+    const loaded = loadedVersion(form);
+    const { id, version, owner } = cms.entries.update(token, params.id, input, loaded);
+    const results = [
+      input.owner !== undefined && `担当者を ${owner} さんに変更しました`,
+      version !== loaded && `バージョン ${version} として保存しました`,
+    ];
+    return redirectWithMessage(`/entries/${id}`, results.filter(Boolean).join("。"));
   });
 }
 
 export default function EntryEdit({ loaderData, actionData }: Route.ComponentProps) {
-  const { entry, flash } = loaderData;
-  const role = useCurrentRole();
-  const readOnly = !can(role, "entry.update");
+  const { entry, ownerCandidates, flash } = loaderData;
+  const user = useCurrentUser();
+  const readOnly = !canOperateEntry(user, "entry.update", entry);
   const values = { ...entry, ...actionData?.values };
   return (
     <>
@@ -77,16 +88,22 @@ export default function EntryEdit({ loaderData, actionData }: Route.ComponentPro
           <a href={`/entries/${entry.id}`}>入力を破棄して最新の内容を読み込む</a>
         </p>
       )}
+      {readOnly && can(user.role, "entry.update") && (
+        <p className="note">
+          担当者は {entry.owner} さんです。変更できるのは担当者と admin だけなので、内容の閲覧だけができます。
+        </p>
+      )}
       <EntryFacts entry={entry} showSettings={readOnly} />
-      <PublicationSection entry={entry} canPublish={can(role, "entry.publish")} />
+      <PublicationSection entry={entry} canPublish={canOperateEntry(user, "entry.publish", entry)} />
       <EntryForm
         key={entry.version}
         values={values}
         version={values.version}
         errors={actionData?.errors}
         readOnly={readOnly}
+        owner={ownerCandidates && { loaded: entry.owner, candidates: ownerCandidates }}
       />
-      {can(role, "entry.delete") && <DeleteSection entry={entry} />}
+      {canOperateEntry(user, "entry.delete", entry) && <DeleteSection entry={entry} />}
     </>
   );
 }

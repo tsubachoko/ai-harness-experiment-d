@@ -64,6 +64,9 @@ export type HistorySummary = RecordBase & {
   changedFields: string[];
 };
 
+/** 利用者がこの記録の時点に復元できるか（F-HIST-4、F-OWN-2、F-OWN-7） */
+export type Restorable = { restorable: boolean };
+
 /** 2 つの状態の差を求める。存在しない状態は null。 */
 export function diff<T extends object>(before: T | null, after: T | null): Changes<T> {
   const changes: Changes<T> = {};

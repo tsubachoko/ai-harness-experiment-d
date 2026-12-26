@@ -1,7 +1,5 @@
 import { Link } from "react-router";
-import { can } from "../domain/authorization.ts";
 import { HistoryTable, Pagination } from "../ui/history-table.tsx";
-import { useCurrentRole } from "../ui/use-current-user.ts";
 import { pageNumber } from "../web/form.ts";
 import { load } from "../web/respond.ts";
 import type { Route } from "./+types/entry-history";
@@ -17,7 +15,6 @@ export async function loader({ request, url, params }: Route.LoaderArgs) {
 
 export default function EntryHistory({ loaderData, params }: Route.ComponentProps) {
   const { records, slug, deleted } = loaderData;
-  const role = useCurrentRole();
   return (
     <>
       <h1>「{slug}」の変更履歴</h1>
@@ -28,11 +25,7 @@ export default function EntryHistory({ loaderData, params }: Route.ComponentProp
           <Link to={`/entries/${params.id}`}>エントリへ戻る</Link>
         )}
       </p>
-      <HistoryTable
-        records={records}
-        canRestore={can(role, "entry.restore")}
-        emptyText="変更履歴はありません。"
-      />
+      <HistoryTable records={records} emptyText="変更履歴はありません。" />
       <Pagination {...loaderData} />
     </>
   );

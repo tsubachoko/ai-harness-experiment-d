@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
-import { expect } from "./fixtures.ts";
+import type { Role } from "../../app/domain/authorization.ts";
+import { expect, type User } from "./fixtures.ts";
 
 export type EntryFields = {
   name?: string;
@@ -68,4 +69,20 @@ export function answerDialog(page: Page, accept: boolean): Promise<string> {
       resolve(message);
     });
   });
+}
+
+/** admin の画面のログイン状態を使って、ユーザーを作る（画面での作成は users.spec.ts で確かめる） */
+export async function addUser(admin: Page, username: string, role: Role): Promise<User> {
+  const password = "password1";
+  const form = { username, password, role, active: "true" };
+  const response = await admin.request.post("/users/new", { form, maxRedirects: 0 });
+  expect(response.status()).toBe(302);
+  return { username, password };
+}
+
+/** admin の編集画面で、担当者を選んで保存する */
+export async function assignOwner(admin: Page, username: string) {
+  await admin.getByTestId("entry-owner").selectOption(username);
+  await admin.getByTestId("entry-save").click();
+  await expect(admin.getByTestId("message-success")).toContainText(`担当者を ${username} さんに変更しました`);
 }

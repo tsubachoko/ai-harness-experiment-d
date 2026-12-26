@@ -14,7 +14,7 @@ const entry = (name: string, slug: string, publishedVersion: number | null): Ent
 });
 const entries = [entry("Site Config", "site", 2), entry("メニュー", "menu-100", null), entry("100%", "x", 1)];
 const slugs = (query: string, status: Parameters<typeof filterEntries>[1]["status"] = "all") =>
-  filterEntries(entries, { query, status }).map((e) => e.slug);
+  filterEntries(entries, { query, status, owner: null }).map((e) => e.slug);
 
 describe("一覧の絞り込み", () => {
   it("name と slug の部分一致で、大文字小文字を区別しない", () => {

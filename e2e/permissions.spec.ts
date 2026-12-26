@@ -1,6 +1,7 @@
 import { Agent, request as httpRequest } from "node:http";
 import type { Page, Request } from "@playwright/test";
 import {
+  addUser,
   answerDialog,
   createEntry,
   openEntry,
@@ -62,6 +63,9 @@ test("F-AUTH-5 F-USER-4 権限のないロールによる直接リクエスト�
   const updateUser = await capture(admin, () => admin.getByTestId("user-save").click());
   await expect(admin.getByTestId("message-success")).toBeVisible();
 
+  // F-OWN-2: 担当者でない editor も、エントリを変更できない
+  const other = await openAs(await addUser(admin, "other", "editor"));
+
   const before = await (await viewer.request.get("/history")).text();
   const denied: [string, Page, Request][] = [
     ["作成", viewer, create],
@@ -70,6 +74,11 @@ test("F-AUTH-5 F-USER-4 権限のないロールによる直接リクエスト�
     ["非公開", viewer, unpublish],
     ["削除", viewer, remove],
     ["復元", viewer, restore],
+    ["更新（担当外）", other, update],
+    ["公開（担当外）", other, publish],
+    ["非公開（担当外）", other, unpublish],
+    ["削除（担当外）", other, remove],
+    ["復元（担当外）", other, restore],
     ["ユーザー作成 (viewer)", viewer, createUser],
     ["ユーザー作成 (editor)", editor, createUser],
     ["ユーザー更新 (viewer)", viewer, updateUser],

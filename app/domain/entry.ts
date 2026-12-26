@@ -54,6 +54,8 @@ export const NEW_ENTRY: EntryAttributes = {
 
 /** 外部から届いた未検証の入力。指定のない属性は元の値を保つ。 */
 export type EntryInput = Partial<Record<keyof EntryAttributes, unknown>>;
+/** 更新では担当者も指定できる（admin のみ）。 */
+export type EntryUpdateInput = EntryInput & { owner?: unknown };
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: 制御文字の検出が目的
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
@@ -130,6 +132,9 @@ export function parseEntryInput(
 
   return { attributes, errors };
 }
+
+export const sameAttributes = (a: EntryAttributes, b: EntryAttributes): boolean =>
+  (Object.keys(NEW_ENTRY) as (keyof EntryAttributes)[]).every((field) => a[field] === b[field]);
 
 export function attributesOf(entry: EntryAttributes): EntryAttributes {
   const { name, slug, description, body, outputFormat, outputEnvelope } = entry;
