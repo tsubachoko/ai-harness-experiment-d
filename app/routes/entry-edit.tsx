@@ -1,0 +1,131 @@
+import { Link, type ShouldRevalidateFunction } from "react-router";
+import { can } from "../domain/authorization.ts";
+import type { Entry } from "../domain/entry.ts";
+import { ConfirmForm } from "../ui/confirm-form.tsx";
+import { EntryForm } from "../ui/entry-form.tsx";
+import { FIELD_LABELS, OUTPUT_FORMAT_LABELS } from "../ui/labels.ts";
+import { Message } from "../ui/message.tsx";
+import { Time } from "../ui/time.tsx";
+import { useCurrentRole } from "../ui/use-current-user.ts";
+import { readEntryInput, submittedEntry } from "../web/entry-form.ts";
+import { loadedVersion, readForm, textField } from "../web/form.ts";
+import { load, redirectWithMessage, submit, withFlash } from "../web/respond.ts";
+import type { Route } from "./+types/entry-edit";
+
+export const meta: Route.MetaFunction = ({ loaderData }) => [
+  { title: `${loaderData?.entry.name ?? "エントリ"} | JSON 管理 CMS` },
+];
+
+export async function loader({ request, url, params }: Route.LoaderArgs) {
+  const entry = await load({ request, url }, (cms, token) => cms.entries.get(token, params.id));
+  return withFlash(request, { entry });
+}
+
+/**
+ * 保存に失敗したときは読み込み直さない。
+ * 読み込み直すと、競合の後に最新の version で保存できてしまい、他の人の変更を気付かずに上書きする。
+ */
+export const shouldRevalidate: ShouldRevalidateFunction = ({ actionStatus, defaultShouldRevalidate }) =>
+  actionStatus !== undefined && actionStatus >= 400 ? false : defaultShouldRevalidate;
+
+export async function action({ request, url, params }: Route.ActionArgs) {
+  const form = await readForm(request);
+  if (textField(form, "intent") === "delete") {
+    return submit({ request, url }, null, (cms, token) => {
+      const entry = cms.entries.remove(token, params.id);
+      return redirectWithMessage("/entries", `「${entry.name}」を削除しました`);
+    });
+  }
+  const input = readEntryInput(form);
+  const values = { ...submittedEntry(input), version: textField(form, "version") };
+  return submit({ request, url }, values, (cms, token) => {
+    const entry = cms.entries.update(token, params.id, input, loadedVersion(form));
+    return redirectWithMessage(`/entries/${entry.id}`, `バージョン ${entry.version} として保存しました`);
+  });
+}
+
+export default function EntryEdit({ loaderData, actionData }: Route.ComponentProps) {
+  const { entry, flash } = loaderData;
+  const role = useCurrentRole();
+  const readOnly = !can(role, "entry.update");
+  const values = { ...entry, ...actionData?.values };
+  return (
+    <>
+      <div className="title-row">
+        <h1>{entry.name}</h1>
+        <Link to={`/entries/${entry.id}/history`} className="button" data-testid="entry-history">
+          変更履歴
+        </Link>
+      </div>
+      <Message errors={actionData?.errors} success={flash} />
+      {actionData && (
+        <p>
+          <a href={`/entries/${entry.id}`}>入力を破棄して最新の内容を読み込む</a>
+        </p>
+      )}
+      <EntryFacts entry={entry} showSettings={readOnly} />
+      <EntryForm
+        key={entry.version}
+        values={values}
+        version={values.version}
+        errors={actionData?.errors}
+        readOnly={readOnly}
+      />
+      {can(role, "entry.delete") && <DeleteSection entry={entry} />}
+    </>
+  );
+}
+
+function EntryFacts({ entry, showSettings }: { entry: Entry; showSettings: boolean }) {
+  const publicPath = `/api/public/${entry.slug}`;
+  return (
+    <dl className="facts">
+      <dt>公開状態</dt>
+      <dd>
+        <span className={entry.published ? "badge on" : "badge"}>{entry.published ? "公開" : "非公開"}</span>{" "}
+        {entry.published ? (
+          <a href={publicPath} target="_blank" rel="noreferrer">
+            {publicPath}
+          </a>
+        ) : (
+          <span className="note">{publicPath}（公開すると取得できます）</span>
+        )}
+      </dd>
+      {showSettings && (
+        <>
+          <dt>{FIELD_LABELS.outputFormat}</dt>
+          <dd>{OUTPUT_FORMAT_LABELS[entry.outputFormat]}</dd>
+          <dt>{FIELD_LABELS.outputEnvelope}</dt>
+          <dd>{entry.outputEnvelope ? "ON" : "OFF"}</dd>
+        </>
+      )}
+      <dt>バージョン</dt>
+      <dd>{entry.version}</dd>
+      <dt>作成日時</dt>
+      <dd>
+        <Time value={entry.createdAt} />
+      </dd>
+      <dt>最終更新</dt>
+      <dd>
+        <Time value={entry.updatedAt} />（{entry.updatedBy}）
+      </dd>
+    </dl>
+  );
+}
+
+function DeleteSection({ entry }: { entry: Entry }) {
+  return (
+    <section className="danger-zone" aria-labelledby="delete-heading">
+      <h2 id="delete-heading">削除</h2>
+      <p>一覧と公開 URL から消えます。変更履歴は残り、後から復元できます。</p>
+      <ConfirmForm
+        intent="delete"
+        testId="entry-delete"
+        className="danger"
+        message={`「${entry.name}」（${entry.slug}）を削除します。一覧と公開 URL から消えます。`}
+      >
+        このエントリを削除
+      </ConfirmForm>
+    </section>
+  );
+}

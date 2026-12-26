@@ -1,0 +1,6 @@
+language js
+
+// React Router 8 の request.url は内部表現（.data や _routes）を含む。loader / action では引数の url を使う。
+`request.url` as $raw where {
+  register_diagnostic(span=$raw, message="request.url には .data や _routes が含まれます。loader / action の引数 url を使ってください。", severity="error")
+}

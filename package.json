@@ -1,0 +1,51 @@
+{
+  "name": "json-cms",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.22.0"
+  },
+  "dependencies": {
+    "@react-router/express": "^8.5.5",
+    "@react-router/node": "^8.5.5",
+    "@sentry/node": "^11.29.0",
+    "@sentry/react": "^11.29.0",
+    "express": "^5.3.0",
+    "isbot": "^5.2.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.5"
+  },
+  "devDependencies": {
+    "@antithesishq/bombadil": "0.9.0",
+    "@axe-core/playwright": "^4.14.1",
+    "@biomejs/biome": "^2.6.11",
+    "@informalsystems/quint": "^0.35.0",
+    "@playwright/test": "^1.66.1",
+    "@react-router/dev": "^8.5.5",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "dependency-cruiser": "^18.9.1",
+    "fast-check": "^5.0.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  },
+  "scripts": {
+    "check": "node scripts/parallel.ts typecheck lint arch test",
+    "typecheck": "react-router typegen && tsc --noEmit",
+    "lint": "biome check .",
+    "arch": "depcruise app --config .dependency-cruiser.cjs",
+    "test": "NODE_OPTIONS=--disable-warning=ExperimentalWarning vitest run",
+    "verify:spec": "node scripts/verify-spec.ts",
+    "build": "react-router build",
+    "dev": "NODE_OPTIONS=--disable-warning=ExperimentalWarning react-router dev --port 3000",
+    "start": "node --disable-warning=ExperimentalWarning server/index.ts",
+    "test:e2e": "react-router build --logLevel warn && NODE_OPTIONS=--disable-warning=ExperimentalWarning node scripts/with-error-sink.ts playwright test",
+    "test:explore": "react-router build --logLevel warn && NODE_OPTIONS=--disable-warning=ExperimentalWarning node scripts/with-error-sink.ts node scripts/explore.ts",
+    "verify:all": "npm run check && npm run verify:spec && npm run test:e2e && npm run test:explore"
+  }
+}
