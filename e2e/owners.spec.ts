@@ -79,7 +79,9 @@ test("F-OWN-3 開いている間に他の admin が変えた担当者を、選�
   await openEntry(second, "doc");
   await assignOwner(admin, "editor");
   await saveEntry(second, { name: "内容だけの変更" });
-  await expect(second.getByTestId("message-success")).toHaveText("バージョン 2 として保存しました");
+  await expect(second.getByTestId("message-success")).toHaveText(
+    "「内容だけの変更」（doc）をバージョン 2 として保存しました",
+  );
   await expect(second.getByTestId("entry-owner")).toHaveValue("editor");
 });
 
@@ -102,7 +104,9 @@ test("F-OWN-5 無効や viewer になった担当者はそのまま残り、admi
     "無効",
   );
   await saveEntry(admin, { name: "admin の変更" });
-  await expect(admin.getByTestId("message-success")).toHaveText("バージョン 2 として保存しました");
+  await expect(admin.getByTestId("message-success")).toHaveText(
+    "「admin の変更」（doc）をバージョン 2 として保存しました",
+  );
   await expect(admin.getByTestId("entry-owner")).toHaveValue("taro");
   await assignOwner(admin, "editor");
   await expect(admin.getByTestId("entry-owner").getByRole("option")).toHaveText(["admin", "editor"]);

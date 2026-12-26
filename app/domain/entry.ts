@@ -42,6 +42,9 @@ export function publicStateOf(entry: Pick<Entry, "version" | "publishedVersion">
   return entry.publishedVersion === entry.version ? "published" : "stale";
 }
 
+/** 操作の確認や結果に示す呼び方。名前は重複しうるので slug を添える */
+export const entryTitle = ({ name, slug }: Pick<Entry, "name" | "slug">) => `「${name}」（${slug}）`;
+
 /** 新規作成時の初期値 */
 export const NEW_ENTRY: EntryAttributes = {
   name: "",

@@ -1,6 +1,6 @@
 import { Link, type ShouldRevalidateFunction } from "react-router";
 import { can, canOperateEntry } from "../domain/authorization.ts";
-import type { Entry } from "../domain/entry.ts";
+import { type Entry, entryTitle } from "../domain/entry.ts";
 import { ConfirmForm } from "../ui/confirm-form.tsx";
 import { EntryForm } from "../ui/entry-form.tsx";
 import { FIELD_LABELS, OUTPUT_FORMAT_LABELS } from "../ui/labels.ts";
@@ -41,31 +41,35 @@ export async function action({ request, url, params }: Route.ActionArgs) {
   if (intent === "delete") {
     return submit({ request, url }, null, (cms, token) => {
       const entry = cms.entries.remove(token, params.id);
-      return redirectWithMessage("/entries", `「${entry.name}」を削除しました`);
+      return redirectWithMessage("/entries", `${entryTitle(entry)}を削除しました`);
     });
   }
   if (intent === "publish") {
     return submit({ request, url }, null, (cms, token) => {
       const entry = cms.entries.publish(token, params.id, loadedVersion(form));
-      return redirectWithMessage(`/entries/${entry.id}`, `バージョン ${entry.version} を公開しました`);
+      return redirectWithMessage(
+        `/entries/${entry.id}`,
+        `${entryTitle(entry)}のバージョン ${entry.version} を公開しました`,
+      );
     });
   }
   if (intent === "unpublish") {
     return submit({ request, url }, null, (cms, token) => {
       const entry = cms.entries.unpublish(token, params.id);
-      return redirectWithMessage(`/entries/${entry.id}`, `「${entry.name}」を非公開にしました`);
+      return redirectWithMessage(`/entries/${entry.id}`, `${entryTitle(entry)}を非公開にしました`);
     });
   }
   const input = readEntryUpdate(form);
   const values = { ...submittedEntry(input), version: textField(form, "version") };
   return submit({ request, url }, values, (cms, token) => {
     const loaded = loadedVersion(form);
-    const { id, version, owner } = cms.entries.update(token, params.id, input, loaded);
-    const results = [
-      input.owner !== undefined && `担当者を ${owner} さんに変更しました`,
-      version !== loaded && `バージョン ${version} として保存しました`,
-    ];
-    return redirectWithMessage(`/entries/${id}`, results.filter(Boolean).join("。"));
+    const entry = cms.entries.update(token, params.id, input, loaded);
+    const saved = `バージョン ${entry.version} として保存しました`;
+    const message =
+      input.owner === undefined
+        ? `を${saved}`
+        : `の担当者を ${entry.owner} さんに変更しました${entry.version === loaded ? "" : `。${saved}`}`;
+    return redirectWithMessage(`/entries/${entry.id}`, entryTitle(entry) + message);
   });
 }
 
@@ -144,7 +148,7 @@ function DeleteSection({ entry }: { entry: Entry }) {
         intent="delete"
         testId="entry-delete"
         className="danger"
-        message={`「${entry.name}」（${entry.slug}）を削除します。一覧と公開 URL から消えます。`}
+        message={`${entryTitle(entry)}を削除します。一覧と公開 URL から消えます。`}
       >
         このエントリを削除
       </ConfirmForm>

@@ -308,6 +308,33 @@ test("F-API-1〜4 条件付き取得: 一致すれば本文なしの 304、内�
   }
 });
 
+test("N-5 操作の直後に別のエントリへ移っても、結果がどのエントリのものか分かる", async ({ openAs }) => {
+  const page = await openAs("editor");
+  await createEntry(page, "changed");
+  const changed = page.url();
+  await createEntry(page, "opened");
+  const opened = page.url();
+  const operations: [Record<string, string>, string][] = [
+    [{ version: "1", name: "変更後" }, "「変更後」（changed）をバージョン 2 として保存しました"],
+    [{ intent: "publish", version: "2" }, "「変更後」（changed）のバージョン 2 を公開しました"],
+    [{ intent: "unpublish" }, "「変更後」（changed）を非公開にしました"],
+  ];
+  for (const [form, message] of operations) {
+    // 送信した後、その結果の画面を開く前に別の画面へ移った場合と同じ状態にする
+    const response = await page.request.post(changed, { form, maxRedirects: 0 });
+    expect(response.status()).toBe(302);
+    await page.goto(opened);
+    await expect(page.getByTestId("message-success")).toHaveText(message);
+  }
+  const history = await (await page.request.get(`${changed}/history`)).text();
+  const recordUrl = /action="(\/history\/\d+)"/.exec(history)?.[1] ?? "";
+  await page.request.post(recordUrl, { form: { intent: "restore" }, maxRedirects: 0 });
+  await page.goto(opened);
+  await expect(page.getByTestId("message-success")).toHaveText(
+    "「変更後」（changed）を復元し、バージョン 3 として保存しました",
+  );
+});
+
 test("SE-2 HTML やスクリプトを含む値は文字として表示される", async ({ openAs }) => {
   const page = await openAs("editor");
   const attack = "<img src=x onerror=alert(1)>";

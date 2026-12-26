@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import { entryTitle } from "../domain/entry.ts";
 import type { HistoryRecord } from "../domain/history.ts";
 import { RestoreButton } from "../ui/history-table.tsx";
 import { fieldLabel, OPERATION_LABELS, TARGET_TYPE_LABELS } from "../ui/labels.ts";
@@ -21,7 +22,7 @@ export async function action({ request, url, params }: Route.ActionArgs) {
     const entry = cms.entries.restore(token, toId(params.recordId));
     return redirectWithMessage(
       `/entries/${entry.id}`,
-      `復元し、バージョン ${entry.version} として保存しました`,
+      `${entryTitle(entry)}を復元し、バージョン ${entry.version} として保存しました`,
     );
   });
 }
